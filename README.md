@@ -4,6 +4,8 @@ The shared minigame engine behind **HundredBlockDash** and **CLAWGames**: 43
 live minigames, the manager that runs them, the 3D stage kit, the character
 models and rig, and the phone-to-phone network transport.
 
+Where things stand and what's next: [`docs/STATUS.md`](docs/STATUS.md). What was done: [`docs/LOG.md`](docs/LOG.md).
+
 It is not an app. It is mounted into one as a git submodule and talks to that
 app through a single file.
 
