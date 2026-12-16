@@ -8,6 +8,7 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 ## In flight
 
 - FINAL SCORE screen before the coins in every game (branch `claude/final-score-screen`); HBD pointer bump follows.
+- Load cover between GO! and the first frame, game file fetched during the intro card (branch `claude/mg-load-cover`, stacked on the final score branch).
 
 ## Next up (ranked)
 
