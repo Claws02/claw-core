@@ -10,7 +10,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot, seatFor } from './MinigameManager.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
@@ -359,6 +359,7 @@ function _finish() {
         neutral.textContent = winner < 0 ? `DRAW! ${line}` : `${_nameOf(winner)} WINS! ${line}`;
     }
     sfx(winner < 0 ? 'land_bad' : 'mg_win');
+    reportScore(_roundWins.slice(0, _n), { unit: 'rounds', one: 'round' });
     _after(() => { _destroy(); _onWin(winner, null, _roundWins.slice(0, _n)); }, 1500);
 }
 

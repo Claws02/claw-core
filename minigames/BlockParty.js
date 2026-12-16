@@ -31,7 +31,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic, beatTrack } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -161,7 +161,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _dj = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _cards = null; _pops = []; _rings = [];
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w, null, rank); }
 
 // The line of dancers: at two the shipped pair, at three or four evenly
 // spaced, slot 0 on the right.

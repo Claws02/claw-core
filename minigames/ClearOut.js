@@ -11,7 +11,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 // ── Tunables (fractions of screen width unless noted) ────────────────────────
 const GAME_TIME   = 40;     // seconds (safety / tiebreak)
@@ -387,6 +387,7 @@ function _drawAim(pid) {
 // ── End ─────────────────────────────────────────────────────────────────────
 function _finish(winnerId, how) {
     if (_done) return;
+    { const bottom = _bottomCount(); reportScore([bottom, _discs.length - bottom], { unit: 'discs left', one: 'disc left', lower: true, label: 'FEWEST DISCS ON YOUR SIDE' }); }
     _done = true;
     state.mgActive = false;
     const neu = document.getElementById('mg-neutral');

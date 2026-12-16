@@ -19,6 +19,7 @@ There is no runner here: claw-core is tested **through both apps**.
    (`bash qa/parsecheck.sh src` + the probes for the games you touched in HBD;
    `npm run smoke` + `node qa/<game>.js` in CLAWGames).
 3. Golf: `node minigames/golf/tools/lint.mjs` and `solve.mjs` for course changes.
+   Any game: `node minigames/tools/finalscore.test.mjs` (every game reports its score).
 4. Merge here, then bump both apps' pointers.
 
 ## Map

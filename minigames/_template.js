@@ -9,7 +9,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 // ── Tunables (name them; no magic numbers in the loop) ──────────────────────
 const ROUND_TIME = 20;     // seconds
@@ -147,6 +147,8 @@ function _finish(winnerId) {
     if (neutral) neutral.textContent =
         winnerId < 0 ? 'DRAW!' : `P${winnerId + 1} WINS!`;
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win');
+    // The FINAL SCORE screen shows this before the coins: one number per slot.
+    reportScore([0, 0], { unit: 'points', one: 'point' });
     _after(() => { _destroy(); _onWin(winnerId); }, 1400);
 }
 

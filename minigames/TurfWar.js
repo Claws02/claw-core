@@ -21,7 +21,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
@@ -90,7 +90,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _bombs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tiles = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore((rank || []).map(v => Math.round(v / (COLS * ROWS) * 100)), { fmt: v => v + '%', label: 'OF THE YARD PAINTED' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── The yard ─────────────────────────────────────────────────────────────────
 const _tileAt = (x, z) => {

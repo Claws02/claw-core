@@ -14,7 +14,7 @@
 // so they are inherently frame-rate independent. No Three.js used — static CSS bg.
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 const TRAVEL_MS = 1200; // ms a note takes to fall from spawn to hit zone
 
@@ -424,6 +424,7 @@ function _floatScore(lane, text, color) {
 
 function _resolveGame() {
     if (_done) return;
+    reportScore(_scores.slice(), { unit: 'points', one: 'point' });
     _done = true;
     if (_animId) { cancelAnimationFrame(_animId); _animId = null; }
 

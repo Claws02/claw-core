@@ -22,7 +22,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
@@ -90,7 +90,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _r = []; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_r.map(r => r.finished ? +r.finished.toFixed(1) : Math.round((r.x - START_X) / (FINISH_X - START_X) * 100) + '% of the way'), { lower: true, fmt: v => v.toFixed(1) + 's', label: 'FINISH TIME' }); _destroy(); _onWin?.(w, null, rank); }
 
 // The lanes: at two the shipped pair, at three or four evenly spaced, slot 0
 // nearest the camera.

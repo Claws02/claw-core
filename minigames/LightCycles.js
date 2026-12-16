@@ -26,7 +26,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot, seatFor } from './MinigameManager.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import { createMatch } from './Match.js';
 
@@ -638,6 +638,7 @@ function _finish(winnerId) {
         ? `DRAW — ${_wins.join('–')}`
         : `${_nameOf(winnerId)} WINS ${_wins.join('–')}!`;
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win'); haptic('heavy');
+    reportScore(_wins.slice(0, _n), { unit: 'rounds', one: 'round' });
     _after(() => { _destroy(); _onWin(winnerId, null, _wins.slice(0, _n)); }, 1400);
 }
 

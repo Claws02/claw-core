@@ -26,7 +26,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic, mgMusic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -103,7 +103,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _walkers = []; _chairs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(Array.from({ length: _n }, (_, s) => _outOrder.includes(s) ? _outOrder.indexOf(s) + 1 : _round), { unit: 'rounds lasted', one: 'round lasted' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── Walkers and chairs ───────────────────────────────────────────────────────
 function _buildWalker(i, slot, theta) {

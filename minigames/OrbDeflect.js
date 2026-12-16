@@ -12,7 +12,7 @@
 //   This keeps speed identical on 60 Hz phones, 120 Hz tablets, and desktop browsers.
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 const C_P1  = '#00ffff';
 const C_P2  = '#ff00ff';
@@ -537,6 +537,7 @@ function _drawCore(ctx, cx, cy, r, color, hp) {
 
 function _resolve(winnerId) {
     if (_done) return;
+    if (_gs) reportScore(_gs.hp.slice(), { unit: 'lives left', one: 'life left' });
     _done = true;
     if (_animId) { cancelAnimationFrame(_animId); _animId = null; }
 

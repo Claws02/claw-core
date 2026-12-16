@@ -19,7 +19,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot as _botSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot as _botSlot, reportScore } from './MinigameManager.js';
 import * as Solo from './SoloArena.js';
 import { createGhosts } from '../engine/Ghosts.js';
 import { createStage } from '../engine/Stage.js';
@@ -210,6 +210,7 @@ function _end() {
         return;
     }
     const w = _winner;
+    reportScore(_divers.map(d => d.done ? +d.doneT.toFixed(1) : _pct(d) + '% down'), { lower: true, fmt: v => v.toFixed(1) + 's', label: 'TIME TO THE CORE' });
     // Everyone on the core floor for the verdict, standing, the full-frame camera back.
     if (_stage) _stage.views = null;
     const coreY = _set?.coreY ?? -DEPTH;

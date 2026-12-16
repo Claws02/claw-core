@@ -19,7 +19,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const COLS        = 5;
@@ -540,6 +540,7 @@ function _finish(winnerId) {
     }
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win');
     const payouts = [Math.min(_coins[0], MAX_PAYOUT), Math.min(_coins[1], MAX_PAYOUT)];
+    reportScore(_pairs.slice(), { unit: 'pairs', one: 'pair' });
     _after(() => { _destroy(); _onWin(winnerId, payouts); }, 1400);
 }
 

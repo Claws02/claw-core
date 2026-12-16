@@ -20,7 +20,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot, seatFor } from './MinigameManager.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
 
@@ -399,6 +399,7 @@ function _finish(winnerId) {
             : `${_nameOf(winnerId)} WINS! ${_scoreLine()}`;
     }
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win');
+    reportScore(_score.slice(0, _n), { unit: 'spotted', one: 'spotted' });
     _after(() => { _destroy(); _onWin(winnerId, null, _score.slice(0, _n)); }, 1500);
 }
 
