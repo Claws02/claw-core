@@ -12,7 +12,7 @@
 //   This keeps speed identical on 60 Hz phones, 120 Hz tablets, and desktop browsers.
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 const ARENA_W      = 28;
 const ARENA_H      = 40;
@@ -734,6 +734,7 @@ function _botTick() {
 
 function _resolve(winnerId) {
     if (_done) return;
+    reportScore(_hp.slice(), { unit: 'hits left', one: 'hit left', label: 'ARMOUR LEFT' });
     _done = true;
     // winnerId may be -1 when the match clock expires on equal HP.
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win');

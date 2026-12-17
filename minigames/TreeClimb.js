@@ -18,7 +18,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, effects } from '../engine/StageKit.js';
@@ -350,6 +350,7 @@ function _end() {
     // Read NOW: _destroy() clears everything before the callback runs.
     const payouts = _p.map(c => Math.min(c.coins, MAX_PAYOUT));
     const standings = _p.map(c => c.height);
+    if (_n > 1) reportScore(standings.slice(), { unit: 'branches', one: 'branch', label: 'HOW HIGH YOU CLIMBED' });
     const el = document.getElementById('mg-neutral');
     if (_n === 1) {
         if (el) el.textContent = `${_p[0].best} BRANCHES — ${_p[0].coins} 🪙 BANKED`;

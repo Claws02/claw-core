@@ -26,7 +26,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot as _botSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot as _botSlot, reportScore } from './MinigameManager.js';
 import * as Solo from './SoloArena.js';
 import { createGhosts } from '../engine/Ghosts.js';
 import { createStage } from '../engine/Stage.js';
@@ -951,6 +951,7 @@ function _end() {
         return;
     }
     const w = _winner;
+    reportScore(_karts.map(k => k.done ? +k.finishT.toFixed(2) : Math.round(_progress(k) / (LAPS * L) * 100) + '% round'), { lower: true, fmt: _fmtT, label: 'FINISH TIME' });
     if (_stage) _stage.views = null;               // the director's shots are full-frame
     _dir.close({
         winner: w, figs: _karts.filter(k => k.rig).map(k => ({ slot: k.slot, rig: k.rig, anim: k.anim })),

@@ -18,7 +18,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, effects } from '../engine/StageKit.js';
@@ -100,7 +100,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _cams = []; _ball = null; _reticle = null; _net = null; _dir = null; _hud = null; _fx = null;
 }
-function _finish(w) { if (_done) return; _destroy(); _onWin?.(w); }
+function _finish(w) { if (_done) return; reportScore(_score.slice(), { unit: 'goals', one: 'goal', label: 'PENALTY SHOOTOUT' }); _destroy(); _onWin?.(w); }
 
 // ── The stadium ──────────────────────────────────────────────────────────────
 function _buildStadium() {

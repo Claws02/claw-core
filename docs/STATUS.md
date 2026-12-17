@@ -1,13 +1,13 @@
 # Status: claw-core
 
-**Updated:** 2026-12-12 · **State:** Active
+**Updated:** 2026-12-16 · **State:** Active
 **One line:** The shared minigame engine behind HundredBlockDash and CLAWGames: 43 live minigames, the manager, the 3D stage kit, the character rig and the phone-to-phone transport.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-Nothing open.
+- FINAL SCORE screen before the coins in every game (branch `claude/final-score-screen`); HBD pointer bump follows.
 
 ## Next up (ranked)
 
@@ -26,7 +26,7 @@ Nothing recorded.
 
 ## Known issues
 
-None recorded.
+- A new game must call `reportScore()` before `onWin`, or it skips the FINAL SCORE screen; `node minigames/tools/finalscore.test.mjs` catches it.
 
 ## Read more
 

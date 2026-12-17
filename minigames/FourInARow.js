@@ -18,7 +18,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 // The classic board, 7 wide and 6 tall. It shipped 6×5 to keep rounds short —
@@ -142,6 +142,21 @@ function _resize() {
 
 // ── Moves ───────────────────────────────────────────────────────────────────
 function _at(c, r) { return _board[r * COLS + c]; }
+// The longest line a player has on the board, any direction: 4 for the winner,
+// and what the other player got to — the closest thing this game has to a score.
+function _longestRun(v) {
+    let best = 0;
+    if (!_board) return 0;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+        if (_at(c, r) !== v) continue;
+        for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+            let n = 0;
+            while (c + dc * n >= 0 && c + dc * n < COLS && r + dr * n >= 0 && r + dr * n < ROWS && _at(c + dc * n, r + dr * n) === v) n++;
+            if (n > best) best = n;
+        }
+    }
+    return best;
+}
 function _put(c, r, v) { _board[r * COLS + c] = v; }
 
 // Lowest empty row in a column, or -1 if it's full.
@@ -388,6 +403,7 @@ function _finishOnCount() { _finish(-1); }
 
 function _finish(winnerId) {
     if (_done) return;
+    reportScore([1, 2].map(_longestRun), { unit: 'in a row', one: 'in a row', label: 'LONGEST LINE' });
     _done = true;
     state.mgActive = false;
     const neu = document.getElementById('mg-neutral');

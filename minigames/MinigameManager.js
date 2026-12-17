@@ -16,6 +16,7 @@ import { DualRead } from '../../AppHost.js';
 
 import { loadUIManager } from '../../AppHost.js';
 import { setBoardPaused } from '../../AppHost.js';
+import { normalise as _normaliseScore, showFinalScore } from './FinalScore.js';
 // Lazy-loaded minigame modules
 const MG_MODULES = {
     sumospheres: () => import('./SumoSpheres.js'),
@@ -200,6 +201,10 @@ let _botReadyTimeout = null;
 const _botTimers = new Set();
 let _minigameTimeout = null;
 let _resolving = false;   // true once a minigame's result is being finalised
+// What the game on screen says the score was, for the FINAL SCORE screen that
+// comes before the coins (FinalScore.js). Set by reportScore(), cleared when a
+// game starts, read once when the result is shown.
+let _reported = null;
 const _minigameCleanups = [];
 // Dual confirm on the rules card: in tabletop mode BOTH players have to press
 // GOT IT before the intro advances. Without this the active player could tap
@@ -736,6 +741,7 @@ function _startMinigameLayer() {
     _botTimers.forEach(clearTimeout); _botTimers.clear();
     _countdownActive = false;
     _resolving = false;
+    _reported = null;
     _lastPayouts = [0, 0];
     state.gameState = 'MINIGAME';
 
@@ -1096,6 +1102,29 @@ function _creditPayouts(payouts) {
 // win still come out of a round they played with something proportional to how
 // they did. A game that does not pass it still pays correctly; the winner takes
 // first and everybody else second, which at two seats is the whole ladder.
+/**
+ * The score, as the players saw it: one number per slot in the game's own unit.
+ * Call it just before onWin. `spec`: { unit, one, lower, fmt, label } — see
+ * FinalScore.normalise. The FINAL SCORE screen shows it, then the coins.
+ */
+export function reportScore(values, spec = {}) {
+    _reported = _normaliseScore(Array.isArray(values) ? values.slice(0, slotCount()) : values, spec);
+}
+export function reportedScore() { return _reported; }
+
+// FINAL SCORE first, then `next` (the coins). A game that reported nothing goes
+// straight on.
+function _finalThen(winnerId, arcade, next) {
+    const rep = _reported; _reported = null;
+    const SLOT_HUE = ['#ff6b6b', '#6ba7ff', '#5fd68a', '#ffd45f'];
+    const names = slots().map(i => (arcade ? state.players[i] : _sp(i))?.name || `Player ${i + 1}`);
+    showFinalScore({
+        layer: document.getElementById('minigame-layer'),
+        slots: slots(), names, hues: SLOT_HUE, winnerId, rep,
+        register: registerMinigameCleanup,
+    }, next);
+}
+
 export function winMinigame(winnerId, payouts, standings) {
     if (_practiceMode) return _finishPractice(winnerId);
     // The arcade is a place to play the minigames, not a way to earn. It used to
@@ -1147,10 +1176,10 @@ export function winMinigame(winnerId, payouts, standings) {
             z1?.classList.remove('mg-victory');
             z2?.classList.remove('mg-victory');
             document.getElementById('mg-neutral').textContent = `${state.players[flipWinner].name.toUpperCase()} GOES FIRST!`;
-            _showScoreboard(-1, _lastPayouts, false, () => {
+            _finalThen(-1, false, () => _showScoreboard(-1, _lastPayouts, false, () => {
                 _resultToast(`🤝 No outright winner — everybody paid by place. ${state.players[flipWinner].name} goes first!`, '#a855f7');
                 endMinigame(flipWinner);
-            });
+            }));
         }, 700);
         return;
     }
@@ -1183,12 +1212,12 @@ export function winMinigame(winnerId, payouts, standings) {
     setTimeout(() => {
         winZone?.classList.remove('mg-victory');
         loseZone?.classList.remove('mg-defeat');
-        _showScoreboard(winnerId, _lastPayouts, false, () => {
+        _finalThen(winnerId, false, () => _showScoreboard(winnerId, _lastPayouts, false, () => {
             const haul = _lastPayouts[winnerId]
                 ? ` (+${_lastPayouts[winnerId]} caught — both players keep theirs)` : '';
             _resultToast(`🏆 ${winner.name} wins ${MINIGAME_REWARD} coins and goes first!${haul}`, '#f5c842');
             endMinigame(winSeat);
-        });
+        }));
     }, 800);
 }
 
@@ -1285,8 +1314,9 @@ function _showScoreboard(winnerId, payouts, practice, done) {
     const sub = arcade
         ? `Arcade series ${wins.join('–')}${_arcadeDraws ? ` (${_arcadeDraws} drawn)` : ''} · round ${total} · no coins at stake`
         : practice ? 'Nothing at stake'
-        : winnerId < 0 ? 'Coin flip decides who rolls first'
-                       : 'Rolls first next turn';
+        // After the FINAL SCORE screen this one is about the money: say so.
+        : winnerId < 0 ? 'Coins by place · coin flip decides who rolls first'
+                       : 'Coins by place · rolls first next turn';
 
     const panel = side => `<div class="mg-sc-panel ${side}">
         <div class="mg-sc-head">${headline}</div>
@@ -1350,7 +1380,7 @@ function _finishArcade(winnerId, standings) {
     }
     setTimeout(() => {
         z.forEach(e => e?.classList.remove('mg-victory', 'mg-defeat'));
-        _showScoreboard(winnerId, _lastPayouts, 'arcade', () => endMinigame(winnerId));
+        _finalThen(winnerId, true, () => _showScoreboard(winnerId, _lastPayouts, 'arcade', () => endMinigame(winnerId)));
     }, 800);
 }
 

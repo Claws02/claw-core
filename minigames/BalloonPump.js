@@ -28,7 +28,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -97,7 +97,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w, null, rank); }
 // A station's x: at two, as shipped; at three or four, evenly along the stall,
 // slot 0 on the right like the seats.
 const _stationX = slot => (_n === 2 ? X[slot] : ((_n - 1) / 2 - slot) * GAP);

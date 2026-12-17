@@ -18,7 +18,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
@@ -92,7 +92,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _pads = []; _figs = []; _aimRings = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── Pads ─────────────────────────────────────────────────────────────────────
 function _buildPads() {

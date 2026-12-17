@@ -30,7 +30,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { seatRing, zonesFor } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -100,7 +100,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _cups = []; _pea = null; _figs = []; _pads = []; _rings = []; _dir = null; _hud = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _seats().length), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w, null, rank); }
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
 const _alive = () => _seats().filter(s => !_out[s]);
 // Shared across phones in parallel play (the same shuffles everywhere), local otherwise.

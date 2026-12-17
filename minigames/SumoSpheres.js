@@ -20,7 +20,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, reportScore } from './MinigameManager.js';
 import { zonesFor, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -85,7 +85,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _balls = []; _tiles = []; _rope = null; _knobs = []; _touches = {}; _label = null; _dir = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_balls.map((_, i) => +(_falling[i] ? _outAt[i] : _clock).toFixed(1)), { fmt: v => v.toFixed(1) + 's', label: 'TIME ON THE RING' }); _destroy(); _onWin?.(w, null, rank); }
 
 const _cam = () => overheadCam(_stage, ARENA_RADIUS * 2, ARENA_RADIUS * 2, 1.5, 0.32);
 

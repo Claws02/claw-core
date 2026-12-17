@@ -19,7 +19,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
@@ -96,7 +96,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _runners = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _lampMats = null; _glow = null; _cap = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_runners.map(r => r.home ? 0 : +Math.max(0, Math.abs(r.z) - FINISH).toFixed(1)), { lower: true, fmt: v => v === 0 ? 'HOME' : v.toFixed(1) + ' m', label: 'DISTANCE LEFT TO THE LINE' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── The course: lanes, lines and the light ───────────────────────────────────
 function _buildCourse() {

@@ -19,7 +19,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot as _botSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot as _botSlot, reportScore } from './MinigameManager.js';
 import * as Solo from './SoloArena.js';
 import { createGhosts } from '../engine/Ghosts.js';
 import { createStage } from '../engine/Stage.js';
@@ -452,6 +452,7 @@ function _end() {
         return;
     }
     const w = _winner;
+    reportScore(_boats.map(b => b.finished ? +b.finished.toFixed(2) : Math.round(b.d / COURSE * 100) + '% down river'), { lower: true, fmt: _fmtT, label: 'FINISH TIME' });
     if (_stage) _stage.views = null;               // the director's shots are full-frame
     _dir.close({
         winner: w, figs: _boats.filter(b => b.rig).map(b => ({ slot: b.slot, rig: b.rig, anim: b.anim })),

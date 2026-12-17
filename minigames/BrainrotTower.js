@@ -31,7 +31,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, uprightHud, effects } from '../engine/StageKit.js';
@@ -518,6 +518,8 @@ function _end(loser) {
     _held = null;
     // Standings: everybody who didn't knock it over shares first.
     const standings = Array.from({ length: _n }, (_, i) => (i === loser ? 0 : 1));
+    // Pieces each player got to stay on the tower; the one who toppled it lost.
+    reportScore(Array.from({ length: _n }, (_, i) => _pieces.filter(p => p.slot === i && !p.off).length), { unit: 'pieces stacked', one: 'piece stacked' });
     const w = loser < 0 ? -1 : _n === 2 ? 1 - loser : -1;
     const stacked = _pieces.length - (loser >= 0 ? 1 : 0);
     const sub = loser < 0 ? `${stacked} CRITTERS AND STILL STANDING`

@@ -18,7 +18,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -84,7 +84,8 @@ function _destroy() {
     _figs = []; _coins = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
 // R6: the one way out. Guarded, so a late callback can never report twice.
-function _finish(w) { if (_done) return; _destroy(); _onWin?.(w); }
+// reportScore: one number per slot, shown on the FINAL SCORE screen before the coins.
+function _finish(w) { if (_done) return; reportScore([0, 0], { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w); }
 
 // ── Figures ──────────────────────────────────────────────────────────────────
 function _buildFig(slot) {

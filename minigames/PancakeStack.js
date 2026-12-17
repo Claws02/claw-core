@@ -22,7 +22,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
@@ -86,7 +86,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _world = null; _p = []; _dir = null; _hud = null; _in = null; _fx = null; _geo = null; _mats = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore((rank || []).slice(), { fmt: _cm, label: 'STACK HEIGHT' }); _destroy(); _onWin?.(w, null, rank); }
 // Where a seat's plate is: as shipped at two; evenly along the counter at
 // three or four, slot 0 on the right like the seats.
 const _plateX = slot => (_n === 2 ? PLATE_X[slot] : ((_n - 1) / 2 - slot) * GAP);

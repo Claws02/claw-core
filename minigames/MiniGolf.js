@@ -30,7 +30,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot as _botSlot, slotCount, extendWatchdog } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot as _botSlot, slotCount, extendWatchdog, reportScore } from './MinigameManager.js';
 import * as Solo from './SoloArena.js';
 import * as GolfFx from './golf/Fx.js';
 import { createStage } from '../engine/Stage.js';
@@ -1548,6 +1548,7 @@ function _end() {
     const w = order.length > 1 && cmp(order[0], order[1]) === 0 ? -1 : order[0];
     // Rank, higher better.
     const rank = _seats().map(s => -(tot[s] * 1000 + order.indexOf(s)));
+    reportScore(_seats().map(s => tot[s]), { unit: 'strokes', one: 'stroke', lower: true });
     const runner = order[1];
     const par = _list.reduce((a, x) => a + x.hole.par, 0);
     const sub = Solo.isSolo() ? `${_stableford(0)} POINTS · ${tot[w]} STROKES (${_fmt(tot[w] - par)})`

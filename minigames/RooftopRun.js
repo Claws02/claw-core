@@ -25,7 +25,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -104,7 +104,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _zones = [];
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
 
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
 // A lane each: at two the shipped pair, at three or four evenly spaced, slot 0

@@ -16,7 +16,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, touch, effects } from '../engine/StageKit.js';
@@ -103,7 +103,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _world = null; _lanes = []; _cams = []; _figs = []; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w) { if (_done) return; _destroy(); _onWin?.(w); }
+function _finish(w) { if (_done) return; reportScore(_lanes.map(_total), { unit: 'pins', one: 'pin' }); _destroy(); _onWin?.(w); }
 
 // ── Physics ──────────────────────────────────────────────────────────────────
 function _buildWorld() {

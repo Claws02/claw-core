@@ -31,7 +31,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, seatFor } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -168,6 +168,7 @@ function _destroy() {
 
 function _finish(winner) {
     if (_done) return;                           // R6
+    reportScore(_banked.slice(), { fmt: v => '$' + v, label: 'LOOT BANKED' });
     _destroy();
     _onWin?.(winner);
 }

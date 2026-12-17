@@ -23,7 +23,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -94,7 +94,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _balls = []; _flakes = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w, rank) { if (_done) return; _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits), { unit: 'hits taken', one: 'hit taken', lower: true }); _destroy(); _onWin?.(w, null, rank); }
 
 // The part of the yard a seat plays in: its end of the yard, and at three or
 // four the slice of that end under its own zone. MID is kept clear of every

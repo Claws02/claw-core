@@ -16,7 +16,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup } from './MinigameManager.js';
+import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 
 // ── Tunables. Lengths are fractions of the table's SHORT side (its width), so
 //    the game plays identically on any screen. Speeds are per SECOND (R1).
@@ -472,6 +472,7 @@ function _finishOnScore() {
 
 function _finish(winnerId) {
     if (_done) return;
+    reportScore(_score.slice(), { unit: 'goals', one: 'goal', label: 'FIRST TO ' + WIN_GOALS });
     _done = true;
     state.mgActive = false;
     const neu = document.getElementById('mg-neutral');

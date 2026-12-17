@@ -15,7 +15,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
@@ -76,7 +76,7 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _figs = []; _ball = null; _cue = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
 }
-function _finish(w) { if (_done) return; _destroy(); _onWin?.(w); }
+function _finish(w) { if (_done) return; reportScore(_score.slice(), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w); }
 
 function _cam() { return { pos: [0, 2.9 + _gap * 0.14, 8.2 + _gap * 0.9], look: [0, 1.45, 0] }; }
 const _x = slot => (slot === 0 ? 1 : -1) * _gap / 2;         // P1 on the right

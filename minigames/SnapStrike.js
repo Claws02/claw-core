@@ -11,7 +11,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot, seatFor } from './MinigameManager.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
 
@@ -358,6 +358,7 @@ function _finish() {
     if (neutral) neutral.textContent =
         (winner < 0 ? 'DRAW!  ' : `${_nameOf(winner)} WINS!  `) + _scores.join(' · ');
     sfx(winner < 0 ? 'land_bad' : 'mg_win');
+    reportScore(_scores.slice(0, _n), { unit: 'points', one: 'point' });
     _after(() => { _destroy(); _onWin(winner, null, _scores.slice(0, _n)); }, 1500);
 }
 
