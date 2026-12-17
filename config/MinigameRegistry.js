@@ -786,3 +786,11 @@ export function typesForSurface(surface) {
         return s.sharedTwo;
     });
 }
+
+// Online (one boat per phone) end screen: how far down the course each player
+// got, from the score they sent, 0..1, so the results board can draw the same
+// river map the race showed. Only games with a course map are listed.
+// speedboat: a finisher scores 1000+, anyone else round(progress * 1000).
+export const MG_COURSE = {
+    speedboat: s => (s >= 1000 ? 1 : Math.max(0, Math.min(1, s / 1000))),
+};

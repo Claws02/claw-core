@@ -16,6 +16,8 @@
 // apps that carry claw-core style it without a stylesheet of their own; the few
 // things that are new are inline.
 
+import { createCourseMap } from './CourseMap.js';
+
 /**
  * What a game reports. Normalised here so the screen never has to guess.
  *   values  one number per slot, in slot order
@@ -25,6 +27,8 @@
  *   label   optional caption under the headline ("FIRST TO 3")
  *   values may also be strings for a game whose score is not a number
  *   (a reaction time a player never set: 'FOUL'); those never get a margin.
+ *   track   optional, a race's course: one 0..1 per slot, how far along each
+ *           racer got (1 = over the line). The screen draws it as a map.
  */
 export function normalise(values, spec = {}) {
     if (!Array.isArray(values) || !values.length) return null;
@@ -36,6 +40,8 @@ export function normalise(values, spec = {}) {
         lower: !!spec.lower,
         fmt: typeof spec.fmt === 'function' ? spec.fmt : null,
         label: typeof spec.label === 'string' ? spec.label : '',
+        track: Array.isArray(spec.track) && spec.track.length >= values.length
+            ? spec.track.slice(0, values.length).map(p => Math.max(0, Math.min(1, Number(p) || 0))) : null,
     };
 }
 
@@ -139,6 +145,13 @@ export function showFinalScore(opts, done) {
         row.className = 'mg-sc-row';
         slots.forEach(i => row.appendChild(card(i)));
         p.appendChild(row);
+        if (rep.track) {
+            // A race: where everyone got to, on the course itself.
+            const map = createCourseMap();
+            map.el.style.margin = '6px 8px 0';
+            map.update(slots.map(i => ({ id: i, p: rep.track[i], color: hues[i], label: String(names[i] || `P${i + 1}`).slice(0, 10) })));
+            p.appendChild(map.el);
+        }
         if (margin) {
             const m = document.createElement('div');
             m.className = 'mg-sc-sub';
