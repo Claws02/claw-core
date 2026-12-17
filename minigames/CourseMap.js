@@ -18,6 +18,7 @@
  */
 export function createCourseMap(opts = {}) {
     const el = document.createElement('div');
+    el.dataset.courseMap = "1";   // for QA (HBD qa/coursemap.js) to find every map on screen
     el.className = 'mg-course-map';
     const h = opts.compact ? 10 : 14;
     el.style.cssText = `position:relative;height:${h + 18}px;min-width:140px;pointer-events:none;`;
