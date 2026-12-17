@@ -1,6 +1,6 @@
 # Status: claw-core
 
-**Updated:** 2026-12-16 · **State:** Active
+**Updated:** 2026-12-17 · **State:** Active
 **One line:** The shared minigame engine behind HundredBlockDash and CLAWGames: 43 live minigames, the manager, the 3D stage kit, the character rig and the phone-to-phone transport.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
@@ -9,6 +9,7 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 - FINAL SCORE screen before the coins in every game (branch `claude/final-score-screen`); HBD pointer bump follows.
 - Load cover between GO! and the first frame, game file fetched during the intro card (branch `claude/mg-load-cover`, stacked on the final score branch).
+- Speed Boat river map during the race and on the FINAL SCORE screen (branch `claude/speedboat-map`, stacked on the load cover branch); HBD's online results draw it from `MG_COURSE`.
 
 ## Next up (ranked)
 

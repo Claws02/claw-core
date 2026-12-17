@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-17 · Speed Boat river map, in the race and on the end screen
+
+- **Did:** New `minigames/CourseMap.js`: a strip from the start to the flag with a dot and name for each racer. Speed Boat draws it during the race: two players on one phone get two strips back to back where the halves meet, each turned to face its own player; one boat per phone gets one strip along the top with the other phones' boats. `reportScore` takes an optional `track` (0..1 per seat) and the FINAL SCORE screen draws the same map under the scores; Speed Boat sends it. `MG_COURSE.speedboat` in the registry turns an online score back into a course position so HBD's online results can draw the map too.
+- **Verified:** `node minigames/tools/finalscore.test.mjs` (new cases: positions pass through, are kept on the river, a short list is dropped) and `match.test.mjs`; every changed file parses. Pictures come from HBD's Speed Boat-only sweep on the pointer bump.
+- **Left:** Phone check: a two-player race on one phone, and an online race.
+
 ## 2026-12-16 · A cover between GO! and a minigame's first frame
 
 - **Did:** After GO! a minigame's file was fetched (over the network on its first play), its scene built in one blocking go, and its materials compiled the first time it drew: a beat of the empty ready board, then the game in one jump with a stutter. The intro card now starts fetching the game's file while it is read, and `_launchGame` puts a cover with the game's icon and name over the layer, lets it reach the screen, builds the game, and fades it after the game has drawn twice (`#mg-load-cover`, `loadCoverUp()` for QA). The cover is taken down on any end, including a failed launch.
