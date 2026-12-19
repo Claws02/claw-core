@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-19 · Steadier matchmaking: an app's own relay list and a real fallback
+
+- **Did:** `net/NetTransport.js`: an app can name the Nostr relays its rooms signal through (`RELEASE.nostrRelays`, `wss://` only); without one, Trystero keeps picking 5 of its built-in relays from the app id, as before (HBD unchanged). After joining over Nostr, a join now waits up to 6 s (`SIGNAL_WAIT_MS`) for one relay socket to open and moves to the BitTorrent trackers if none does. Before, `joinRoom` never threw on dead relays, so the torrent fallback could never run. New `signal()` reports the strategy and how many relay sockets are open, for a "can't reach matchmaking" hint.
+- **Verified:** `node net/transport.test.mjs` (13 checks, stubbed Trystero: list passed through, non-wss entries dropped, fallback after the wait, early exit when a relay opens, forced strategy never falls back, no list = no change). `node --check`. CLAWGames runs its probes on the pointer bump.
+- **Left:** Real-network proof is CLAWGames' new online CI job and a phone test. Two phones meet only on the same strategy, so a phone that fell back to torrent can't see one that stayed on Nostr.
+
 ## 2026-12-16 · FINAL SCORE screen before the coins, in every game
 
 - **Did:** New `minigames/FinalScore.js`: after every minigame the table sees each player's exact score in the game's own unit and the margin ("Red won by 2 goals", "Dead level at 3 rounds"), mirrored for both ends, then the coins scoreboard as before. Games report with `MinigameManager.reportScore(values, { unit, one, lower, fmt, label })` just before `onWin`; all 43 live games now do (races report finish times, golf strokes, Four in a Row the longest line, and so on). Works in a match, in the arcade, and with 3-4 seats. The coins screen's subtitle now says "Coins by place". Both templates call `reportScore`.

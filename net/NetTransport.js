@@ -18,6 +18,18 @@
 // SIGNALING is only used to introduce two phones to each other. Once the WebRTC
 // connection is up, no game data touches a relay: it goes phone to phone,
 // encrypted. So a flaky relay costs you a JOIN, never a match in progress.
+//
+// WHICH SIGNALING RELAYS: by default Trystero picks 5 of its ~47 built-in public
+// Nostr relays from a hash of the app id, so an app is pinned to whichever small
+// hobby relays its name happens to land on. An app can name its own list instead
+// (RELEASE.nostrRelays, wss:// URLs); Trystero then uses all of them. Two phones
+// meet if they share one relay, so keep an old list's relays when changing it
+// until every phone has the new build.
+//
+// FALLBACK: Trystero's joinRoom never throws when its relays are unreachable (it
+// reports through onJoinError and keeps retrying), so "try the next strategy"
+// only happens if we look: after joining over Nostr we wait up to SIGNAL_WAIT_MS
+// for one relay socket to open, and move to BitTorrent trackers if none does.
 
 import { RELEASE, NET_APP_ID } from '../../AppHost.js';
 
@@ -35,6 +47,10 @@ const STRATEGIES = {
     local:   () => import('./LoopbackStrategy.js'),
 };
 export const STRATEGY_ORDER = ['nostr', 'torrent'];
+
+// How long a join waits for one Nostr relay socket to open before giving up on
+// Nostr. Long enough for a slow phone network; resolves as soon as one opens.
+export const SIGNAL_WAIT_MS = 6000;
 
 // `?net=local` forces the loopback transport, which is how two tabs on one
 // machine play each other and how qa/net.js drives four of them.
@@ -78,6 +94,7 @@ let _action    = null;   // the single game-message channel
 let _selfId    = null;
 let _code      = null;
 let _strategy  = null;
+let _mod       = null;   // the strategy module in use (for relay health)
 const _peers   = new Set();
 
 const _handlers = { message: [], join: [], leave: [], error: [] };
@@ -105,6 +122,42 @@ export function peerIds()   { return [..._peers]; }
 export function isOpen()    { return !!_room; }
 
 /**
+ * How signaling is doing, for the UI: which strategy, and for Nostr how many of
+ * its relay sockets are open right now. `open: null` = this strategy can't say
+ * (torrent, loopback). `open: 0` with a room open means new phones can't find
+ * this one until a relay comes back (phones already linked keep playing).
+ */
+export function signal() {
+    if (!_room) return { strategy: null, open: null, total: null };
+    const socks = _relaySockets(_mod);
+    if (!socks) return { strategy: _strategy, open: null, total: null };
+    return { strategy: _strategy, open: socks.filter(_isOpenSock).length, total: socks.length };
+}
+
+function _relaySockets(mod) {
+    try {
+        if (!mod || typeof mod.getRelaySockets !== 'function') return null;
+        return Object.values(mod.getRelaySockets() || {});
+    } catch (e) { return null; }
+}
+const _isOpenSock = ws => !!ws && ws.readyState === 1;
+
+// Resolves true once one relay socket is open, false after `ms` without one.
+// A strategy that can't report its sockets counts as up (nothing to wait on).
+function _waitForRelay(mod, ms) {
+    return new Promise(resolve => {
+        const t0 = Date.now();
+        const check = () => {
+            const socks = _relaySockets(mod);
+            if (!socks || socks.some(_isOpenSock)) return resolve(true);
+            if (Date.now() - t0 >= ms) return resolve(false);
+            setTimeout(check, 200);
+        };
+        check();
+    });
+}
+
+/**
  * Join (or create — they are the same operation) the room named by `code`.
  *
  * Tries each strategy in turn and keeps the first that produces a room. A
@@ -130,9 +183,12 @@ export async function connect(code, opts = {}) {
         ] } };
     }
     const order = forced ? [forced] : STRATEGY_ORDER;
+    const relays = Array.isArray(RELEASE.nostrRelays) ? RELEASE.nostrRelays.filter(u => /^wss:\/\//.test(u)) : [];
+    const waitMs = opts.signalWaitMs ?? SIGNAL_WAIT_MS;
     let lastErr = null;
 
-    for (const name of order) {
+    for (let k = 0; k < order.length; k++) {
+        const name = order[k];
         try {
             const mod = await STRATEGIES[name]();
             const room = mod.joinRoom(
@@ -143,15 +199,24 @@ export async function connect(code, opts = {}) {
                     // cannot read each other's traffic.
                     password: `hbd-${roomId}`,
                     ...(opts.rtcConfig ? { rtcConfig: opts.rtcConfig } : {}),
+                    ...(name === 'nostr' && relays.length ? { relayConfig: { urls: relays } } : {}),
                 },
                 `${APP_ID}-${roomId}`,
                 { onJoinError: e => _emit('error', e) },
             );
 
+            // Nostr with no relay reachable: leave and try the next strategy,
+            // unless this one was asked for by name or it's the last one left.
+            if (!forced && k < order.length - 1 && !(await _waitForRelay(mod, waitMs))) {
+                try { await room.leave(); } catch (e) { /* never opened */ }
+                throw new Error(`no ${name} relay answered in ${waitMs} ms`);
+            }
+
             _room     = room;
             _selfId   = mod.selfId;
             _code     = roomId;
             _strategy = name;
+            _mod      = mod;
             _peers.clear();
 
             // ONE action for everything. Trystero namespaces are capped at a
@@ -205,6 +270,6 @@ export function send(msg, target) {
 export async function disconnect() {
     const room = _room;
     _room = null; _action = null; _peers.clear();
-    _code = null; _strategy = null;
+    _code = null; _strategy = null; _mod = null;
     if (room) { try { await room.leave(); } catch (e) { /* already gone */ } }
 }
