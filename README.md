@@ -56,7 +56,7 @@ Core files import each other and `../../AppHost.js` (that is, the app's
 | `DISTRICT_BIOMES`, `HBD_BIOMES` | colours and names the stage sets are dressed from |
 | `MINIGAME_REWARD`, `MINIGAME_PLACE_COINS` | payouts, read only on HundredBlockDash's board path |
 | `NET_APP_ID` | the signaling namespace online rooms live in; one per app, never changed after release |
-| `RELEASE` | `{ version, turnServers }` |
+| `RELEASE` | `{ version, turnServers, nostrRelays? }`. `nostrRelays`: optional `wss://` list the app's rooms signal through (empty or missing = Trystero's own pick of 5) |
 
 HundredBlockDash re-exports its real modules; CLAWGames supplies small
 stand-ins. Both files are short and are the best reference.

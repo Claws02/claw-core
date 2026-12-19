@@ -1,13 +1,13 @@
 # Status: claw-core
 
-**Updated:** 2026-12-16 · **State:** Active
+**Updated:** 2026-12-19 · **State:** Active
 **One line:** The shared minigame engine behind HundredBlockDash and CLAWGames: 43 live minigames, the manager, the 3D stage kit, the character rig and the phone-to-phone transport.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-- FINAL SCORE screen before the coins in every game (branch `claude/final-score-screen`); HBD pointer bump follows.
+- Steadier matchmaking (branch `claude/steady-matchmaking`): `RELEASE.nostrRelays` and a real Nostr-to-torrent fallback in `NetTransport`. CLAWGames pins it in its online-play PRs; HBD needs only a pointer bump (no behaviour change without a relay list).
 
 ## Next up (ranked)
 
