@@ -62,6 +62,9 @@ const MG_MODULES = {
     pancakes: () => import('./PancakeStack.js'),
     shellgame: () => import('./ShellGame.js'),
     brainrot: () => import('./BrainrotTower.js'),
+    sweeper: () => import('./Sweeper.js'),
+    coinrush: () => import('./CoinRush.js'),
+    skyfall: () => import('./SkyFall.js'),
 };
 
 // The single place that knows which file a game lives in. Exported so the QA

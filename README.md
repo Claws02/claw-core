@@ -1,6 +1,6 @@
 # claw-core
 
-The shared minigame engine behind **HundredBlockDash** and **CLAWGames**: 43
+The shared minigame engine behind **HundredBlockDash** and **CLAWGames**: 46
 live minigames, the manager that runs them, the 3D stage kit, the character
 models and rig, and the phone-to-phone network transport.
 
