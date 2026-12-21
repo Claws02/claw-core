@@ -9,6 +9,18 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Verified:** `node net/transport.test.mjs` (13 checks, stubbed Trystero: list passed through, non-wss entries dropped, fallback after the wait, early exit when a relay opens, forced strategy never falls back, no list = no change). `node --check`. CLAWGames runs its probes on the pointer bump.
 - **Left:** Real-network proof is CLAWGames' new online CI job and a phone test. Two phones meet only on the same strategy, so a phone that fell back to torrent can't see one that stayed on Nostr.
 
+## 2026-12-17 · Speed Boat river map, in the race and on the end screen
+
+- **Did:** New `minigames/CourseMap.js`: a strip from the start to the flag with a dot and name for each racer. Speed Boat draws it during the race: two players on one phone get two strips back to back where the halves meet, each turned to face its own player; one boat per phone gets one strip along the top with the other phones' boats. `reportScore` takes an optional `track` (0..1 per seat) and the FINAL SCORE screen draws the same map under the scores; Speed Boat sends it. `MG_COURSE.speedboat` in the registry turns an online score back into a course position so HBD's online results can draw the map too.
+- **Verified:** `node minigames/tools/finalscore.test.mjs` (new cases: positions pass through, are kept on the river, a short list is dropped) and `match.test.mjs`; every changed file parses. Pictures come from HBD's Speed Boat-only sweep on the pointer bump.
+- **Left:** Phone check: a two-player race on one phone, and an online race.
+
+## 2026-12-16 · A cover between GO! and a minigame's first frame
+
+- **Did:** After GO! a minigame's file was fetched (over the network on its first play), its scene built in one blocking go, and its materials compiled the first time it drew: a beat of the empty ready board, then the game in one jump with a stutter. The intro card now starts fetching the game's file while it is read, and `_launchGame` puts a cover with the game's icon and name over the layer, lets it reach the screen, builds the game, and fades it after the game has drawn twice (`#mg-load-cover`, `loadCoverUp()` for QA). The cover is taken down on any end, including a failed launch.
+- **Verified:** The module parses; HBD's arcade sweep checks the cover never stays up more than 3 s into a game.
+- **Left:** Phone check: the first play of a 3D game (Kart, Tank Clash) after a fresh install.
+
 ## 2026-12-16 · FINAL SCORE screen before the coins, in every game
 
 - **Did:** New `minigames/FinalScore.js`: after every minigame the table sees each player's exact score in the game's own unit and the margin ("Red won by 2 goals", "Dead level at 3 rounds"), mirrored for both ends, then the coins scoreboard as before. Games report with `MinigameManager.reportScore(values, { unit, one, lower, fmt, label })` just before `onWin`; all 43 live games now do (races report finish times, golf strokes, Four in a Row the longest line, and so on). Works in a match, in the arcade, and with 3-4 seats. The coins screen's subtitle now says "Coins by place". Both templates call `reportScore`.
