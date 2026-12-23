@@ -30,7 +30,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 10, D = 13;               // the lawn the camera frames
@@ -60,7 +60,7 @@ let _phase = 'intro', _sub = '', _subT = 0, _t = 0, _round = 0, _musicLen = 5, _
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode): a chair each, less one
     _phase = 'intro'; _sub = ''; _subT = 0; _t = 0; _round = 0; _outOrder = []; _dips = []; _flicker = 0;
     registerMinigameCleanup(_destroy);           // R3
 

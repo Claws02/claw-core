@@ -7,6 +7,7 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 ## In flight
 
+- **Twelve on a TV** (branch `claude/tv-twelve`, on top of `claude/tv-upright`, Dec 23): Bumper Cars, Tag, Musical Chairs and Snowball Fight seat up to 12 on a CLAWGames TV.
 - **Screen mode upright** (branch `claude/tv-upright`, Dec 23): 12 games draw their second player upright on a CLAWGames TV, and Shell Game keeps picks hidden there. Behind `isScreen()`, so HundredBlockDash is unchanged. Then CLAWGames pins it.
 
 ## Next up (ranked)

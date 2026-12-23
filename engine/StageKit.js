@@ -25,7 +25,7 @@
 
 import { state } from '../../AppHost.js';
 import { isBotSlot, seatFor, slotCount } from '../minigames/MinigameManager.js';
-import { zonesFor, seatRing, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
+import { zonesFor, seatRing, innerBox, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
 import * as Solo from '../minigames/SoloArena.js';
 
 // How many seats the round has: 2 unless the manager has seated more. At two,
@@ -53,6 +53,23 @@ export function seatEdge(slot) {
     if (n <= 2) return slot === 1 ? 'top' : 'bottom';
     return seatRing(n)[slot]?.edge || 'bottom';
 }
+
+/**
+ * Where along its edge a seat sits, [from, to] in 0-1 across the screen: the
+ * whole edge at two, a half at three or four (seatRing), and on a TV past four
+ * the column of its zone in its row. Games place a seat's start inside it.
+ */
+export function seatSpan(slot) {
+    const n = _seatN();
+    if (isScreen() && n > 4) {
+        const inner = innerBox(1000, 1000), r = zonesFor(n, 1000, 1000)[slot]?.rect;
+        return r ? [(r.x - inner.x) / inner.w, (r.x + r.w - inner.x) / inner.w] : [0, 1];
+    }
+    return n > 2 ? (seatRing(n)[slot]?.span || [0, 1]) : [0, 1];
+}
+
+/** The most seats a game built for the ring takes: four on a phone, twelve on a TV. */
+export const maxSeats = () => (isScreen() ? MAX_SCREEN_SEATS : 4);
 
 export function seat(slot) {
     const p = state.players[seatFor(slot)] || {};

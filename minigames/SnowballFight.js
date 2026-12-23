@@ -24,13 +24,15 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
-const W = 10, D = 14;
+// The yard: 10 x 14 for up to four. On a TV with more players it widens in
+// steps of a whole 10-wide yard (walls and all), so each seat keeps the same room.
+const W0 = 10, D = 14;
+let W = W0;
 const MID = 0.7;                           // no one crosses within this of the line
 const SPEED = 3.6, BODY = 0.42;
 const HITS = 3, MATCH_TIME = 45, READY_TIME = 1.4;
@@ -44,9 +46,10 @@ const WALL_H = 1.1;
 const FLINCH = 0.45, COOLDOWN = 0.35;
 const FIG_SCALE = 1.1;
 // Two walls a side: (x, z, half-width, half-depth). Mirrored for P2.
-const WALLS = [[-2.3, 2.6, 1.3, 0.3], [2.4, 4.3, 1.2, 0.3]].flatMap(([x, z, hw, hd]) => [
+const BASE_WALLS = [[-2.3, 2.6, 1.3, 0.3], [2.4, 4.3, 1.2, 0.3]].flatMap(([x, z, hw, hd]) => [
     { x, z, hw, hd }, { x: -x, z: -z, hw, hd },
 ]);
+let WALLS = BASE_WALLS;
 
 // ── Module state ─────────────────────────────────────────────────────────────
 let _done = false, _onWin = null, _botSkill = 0.55;
@@ -57,7 +60,13 @@ let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -2, _endAt = 0;
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
+    {   // A whole yard for every two seats a side past four.
+        const copies = _n > 4 ? Math.ceil(Math.ceil(_n / 2) / 2) : 1;
+        W = W0 * copies;
+        WALLS = copies === 1 ? BASE_WALLS
+            : Array.from({ length: copies }, (_, i) => BASE_WALLS.map(w => ({ ...w, x: w.x + (i - (copies - 1) / 2) * W0 }))).flat();
+    }
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _winner = -2; _endAt = 0; _balls = []; _outOrder = [];
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0, throwAt: 1 + Math.random() }));
     registerMinigameCleanup(_destroy);           // R3
@@ -101,7 +110,7 @@ function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits
 // edge it shares with somebody else's ground.
 function _region(slot) {
     const near = seatEdge(slot) === 'bottom';
-    const [a, b] = _n > 2 ? seatRing(_n)[slot].span : [0, 1];
+    const [a, b] = seatSpan(slot);
     return {
         x0: -W / 2 + a * W + (a > 0 ? MID : BODY), x1: -W / 2 + b * W - (b < 1 ? MID : BODY),
         z0: near ? MID : -D / 2 + BODY, z1: near ? D / 2 - BODY : -MID,
@@ -127,7 +136,7 @@ function _buildYard() {
     const ground = add(new THREE.PlaneGeometry(70, 70), snow, 0, 0, 0); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
     // Each player's ground faintly in their colour, and trodden lines between.
     for (let slot = 0; slot < _n; slot++) {
-        const near = seatEdge(slot) === 'bottom', [a, b] = _n > 2 ? seatRing(_n)[slot].span : [0, 1];
+        const near = seatEdge(slot) === 'bottom', [a, b] = seatSpan(slot);
         const h = add(new THREE.PlaneGeometry(W * (b - a), D / 2), new THREE.MeshBasicMaterial({ color: seat(slot).color, transparent: true, opacity: 0.16, depthWrite: false }),
             -W / 2 + (a + b) / 2 * W, 0.01, (near ? 1 : -1) * D / 4);
         h.rotation.x = -Math.PI / 2;
@@ -136,8 +145,15 @@ function _buildYard() {
     // At three or four, a line up the middle of each end that two seats share.
     [1, -1].forEach(side => {
         const sharing = Array.from({ length: _n }, (_, s) => s).filter(s => (seatEdge(s) === 'bottom') === (side > 0)).length;
-        if (_n > 2 && sharing > 1) { const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, side * D / 4); m.rotation.x = -Math.PI / 2; }
+        if (_n > 2 && _n <= 4 && sharing > 1) { const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, side * D / 4); m.rotation.x = -Math.PI / 2; }
     });
+    // Past four (a TV): a trodden line between each pair of neighbours on a side.
+    if (_n > 4) for (let slot = 0; slot < _n; slot++) {
+        const [, e] = seatSpan(slot);
+        if (e > 0.999) continue;
+        const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), -W / 2 + e * W, 0.015, (seatEdge(slot) === 'bottom' ? 1 : -1) * D / 4);
+        m.rotation.x = -Math.PI / 2;
+    }
     // Snow walls: packed blocks with a rounded cap.
     const block = new THREE.MeshStandardMaterial({ color: 0xa9c1da, roughness: 0.8 });
     WALLS.forEach(w => {
