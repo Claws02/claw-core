@@ -18,6 +18,8 @@
 //
 // LIVE (MG_PROFILE.live): two, three or four side by side along one edge, a
 // lane each, slot 0 nearest the camera as at two. Time up: furthest wins.
+// On a TV (screen mode) up to twelve: narrower lanes, smaller racers, the
+// camera higher and further back.
 // ============================================================
 
 import { state } from '../../AppHost.js';
@@ -25,12 +27,13 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const START_X = -18, FINISH_X = 18;
 const LANE_Z = [1.1, -1.1];              // P1 near, P2 far
 const LANE_GAP = 1.7;                    // lane to lane at three or four
+const LANE_GAP_BIG = 1.15;               // ...and past four (a TV)
 const BALES = [-9, 0, 9];                // x of each line of bales, both lanes
 const BALE_W = 0.9, BALE_H = 0.5;
 const HOP_T = 0.42;                      // s in the air, every hop
@@ -57,7 +60,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _winner = -1; _endAt = 0; _count = 0; _frozen = false;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     registerMinigameCleanup(_destroy);           // R3
 
     const mg = document.getElementById('minigame-layer');
@@ -95,8 +98,9 @@ function _finish(w, rank) { if (_done) return; reportScore(_r.map(r => r.finishe
 // The lanes: at two the shipped pair, at three or four evenly spaced, slot 0
 // nearest the camera.
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
-const _laneZ = slot => (_n === 2 ? LANE_Z[slot] : ((_n - 1) / 2 - slot) * LANE_GAP);
-const _halfW = () => (_n === 2 ? 2.1 : (_n / 2) * LANE_GAP);   // centre line to the outer chalk
+const _gap = () => (_n > 4 ? LANE_GAP_BIG : LANE_GAP);
+const _laneZ = slot => (_n === 2 ? LANE_Z[slot] : ((_n - 1) / 2 - slot) * _gap());
+const _halfW = () => (_n === 2 ? 2.1 : (_n / 2) * _gap());   // centre line to the outer chalk
 
 // The camera sits side-on over the middle of the pack, and pulls back as the
 // two racers spread so both stay in frame. It follows where the racers ARE
@@ -106,10 +110,10 @@ function _cam() {
     const lo = Math.min(...xs), hi = Math.max(...xs);
     const mid = (lo + hi) / 2, spread = hi - lo;
     const cx = Math.max(START_X + 5, Math.min(FINISH_X - 4, mid + 1.5));
-    const back = 10.5 + Math.min(10, spread * 0.55) + (_n > 2 ? 2 : 0);
+    const back = 10.5 + Math.min(10, spread * 0.55) + (_n > 4 ? 6 : _n > 2 ? 2 : 0);
     // At three or four the lanes run deeper: look down on them more steeply so
     // the near racers don't hide the far ones.
-    return { pos: [cx, 3.4 + back * 0.12 + (_n > 2 ? 4 : 0), back], look: [cx, 0.7, 0] };
+    return { pos: [cx, 3.4 + back * 0.12 + (_n > 4 ? 8 : _n > 2 ? 4 : 0), back], look: [cx, 0.7, 0] };
 }
 
 // ── The meadow ───────────────────────────────────────────────────────────────
@@ -124,7 +128,7 @@ function _buildMeadow() {
     grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
     // Mown lanes, chalk lines, and each lane's colour at the start.
     const chalk = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const laneW = _n === 2 ? 1.9 : LANE_GAP - 0.1;
+    const laneW = _n === 2 ? 1.9 : _gap() - 0.1;
     _seats().forEach(i => {
         const lane = add(new THREE.PlaneGeometry(FINISH_X - START_X + 4, laneW), new THREE.MeshStandardMaterial({ color: i % 2 ? 0x6aa842 : 0x86c457, roughness: 1 }), 0, 0.005, _laneZ(i));
         lane.rotation.x = -Math.PI / 2; lane.receiveShadow = true;
@@ -132,7 +136,7 @@ function _buildMeadow() {
         tag.castShadow = true;
     });
     const hw = _halfW();
-    (_n === 2 ? [-2.1, 0, 2.1] : Array.from({ length: _n + 1 }, (_, k) => -hw + k * LANE_GAP)).forEach(z => { const l = add(new THREE.PlaneGeometry(FINISH_X - START_X + 4, 0.06), chalk, 0, 0.01, z); l.rotation.x = -Math.PI / 2; });
+    (_n === 2 ? [-2.1, 0, 2.1] : Array.from({ length: _n + 1 }, (_, k) => -hw + k * _gap())).forEach(z => { const l = add(new THREE.PlaneGeometry(FINISH_X - START_X + 4, 0.06), chalk, 0, 0.01, z); l.rotation.x = -Math.PI / 2; });
     const line = add(new THREE.PlaneGeometry(0.16, hw * 2), chalk, START_X, 0.012, 0); line.rotation.x = -Math.PI / 2;
     // Finish: chequered strip, two poles and a banner.
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 16;
@@ -150,7 +154,7 @@ function _buildMeadow() {
     // Hay bales: a line across both lanes at each mark.
     const hay = new THREE.MeshStandardMaterial({ color: 0xe8c15a, roughness: 1 });
     const twine = new THREE.MeshStandardMaterial({ color: 0x9a6b2f });
-    const baleD = _n === 2 ? 1.6 : LANE_GAP - 0.2;
+    const baleD = _n === 2 ? 1.6 : _gap() - 0.2;
     BALES.forEach(x => _seats().forEach(i => {
         const b = add(new THREE.BoxGeometry(BALE_W, BALE_H, baleD), hay, x, BALE_H / 2, _laneZ(i));
         b.castShadow = true; b.receiveShadow = true;
@@ -205,6 +209,7 @@ function _buildRacer(slot) {
     // The beat ring: closes in over the head to meet the landing.
     const cue = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     _stage.add(cue);
+    if (_n > 4) g.scale.setScalar(0.78);       // twelve narrow lanes on a TV
     Object.assign(r, { g, sack, rig: ch.rig, anim: ch.anim, cue });
     return r;
 }

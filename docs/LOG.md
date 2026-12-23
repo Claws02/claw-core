@@ -3,11 +3,11 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
-## 2026-12-23 · Twelve on a TV: Bumper Cars, Tag, Musical Chairs, Snowball Fight
+## 2026-12-23 · Twelve on a TV: Bumper Cars, Tag, Musical Chairs, Snowball Fight, Block Party, Sack Race
 
-- **Did:** Caleb asked (Dec 23) for more games that can be 12-player. In screen mode (a CLAWGames TV, where every player has their own phone) these four now seat up to 12, as Sumo Spheres does; phones and HundredBlockDash still stop at four. StageKit: `seatSpan(slot)` (where along its edge a seat sits, from the TV's zone grid past four) and `maxSeats()` (4, or 12 on a TV). Bumper Cars: the rink grows with the square root of the count past four. Tag: the yard as it is, runners start under their own zones. Musical Chairs: already a chair each less one; only the cap moved. Snowball Fight: the yard widens by a whole 10-wide yard, walls and all, for every two seats a side past four, with a trodden line between neighbours.
+- **Did:** Caleb asked (Dec 23) for more games that can be 12-player. In screen mode (a CLAWGames TV, where every player has their own phone) these four now seat up to 12, as Sumo Spheres does; phones and HundredBlockDash still stop at four. StageKit: `seatSpan(slot)` (where along its edge a seat sits, from the TV's zone grid past four) and `maxSeats()` (4, or 12 on a TV). Bumper Cars: the rink grows with the square root of the count past four. Tag: the yard as it is, runners start under their own zones. Musical Chairs: already a chair each less one; only the cap moved. Snowball Fight: the yard widens by a whole 10-wide yard, walls and all, for every two seats a side past four, with a trodden line between neighbours. Block Party: a line of up to twelve smaller dancers closer together, the camera further back, each cue card's marks in two rows of six. Sack Race: up to twelve narrower lanes, smaller racers, the camera higher and further back.
 - **Verified:** `node --check`. In CLAWGames (`claude/tv-twelve`, pinned here): `qa/tvsweep.js` runs each at 12 phones on a 1280x720 TV with a picture. Phones untouched (every change is behind `isScreen()`).
-- **Left:** real 12-player feel: Tag's yard may be crowded at 12, Musical Chairs at 12 is 11 rounds (about 2 minutes), Bumper Cars' knockout target.
+- **Left:** real 12-player feel: Tag's yard may be crowded at 12, Musical Chairs at 12 is 11 rounds (about 2 minutes), Bumper Cars' knockout target, whether Block Party's dancers and Sack Race's far lanes read from a sofa.
 
 ## 2026-12-23 · Screen mode: the second player upright on a TV, in 12 more games
 
