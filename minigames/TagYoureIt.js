@@ -33,7 +33,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 11, D = 16;
@@ -390,7 +390,8 @@ function _buildFig(slot) {
     const near = seatEdge(slot) === 'bottom';
     const sp = seatSpan(slot);
     const x = _n === 2 ? (slot === 0 ? 1.2 : -1.2) : ((sp[0] + sp[1]) / 2 - 0.5) * W * 0.8;
-    const f = { slot, x, z: (near ? 1 : -1) * (D / 2 - 1.6), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
+    // A second row on that end (a TV past eight): a row further in.
+    const f = { slot, x, z: (near ? 1 : -1) * (D / 2 - 1.6 - seatRow(slot).depth * 3), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
                 face: near ? Math.PI : 0, moving: false, hidden: false, frozen: 0, immune: 0, vx: 0, vz: 0 };
     _pushOut(f, _groundBlocks());
     if (_stage.gl) {

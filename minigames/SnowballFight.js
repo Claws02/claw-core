@@ -26,7 +26,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 // The yard: 10 x 14 for up to four. On a TV with more players it widens in
@@ -111,10 +111,15 @@ function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits
 function _region(slot) {
     const near = seatEdge(slot) === 'bottom';
     const [a, b] = seatSpan(slot);
+    // Its end's half of the yard, or (two rows on that end, a TV past eight) its
+    // band of it: depth 0 at the edge.
+    const { depth, rows } = seatRow(slot), band = D / 2 / rows;
+    const out = D / 2 - depth * band, inn = D / 2 - (depth + 1) * band;     // distances from the middle line
+    const edgeGap = depth === 0 ? BODY : MID;
     return {
         x0: -W / 2 + a * W + (a > 0 ? MID : BODY), x1: -W / 2 + b * W - (b < 1 ? MID : BODY),
-        z0: near ? MID : -D / 2 + BODY, z1: near ? D / 2 - BODY : -MID,
-        near, cx: -W / 2 + (a + b) / 2 * W,
+        z0: near ? inn + MID : -out + edgeGap, z1: near ? out - edgeGap : -inn - MID,
+        near, cx: -W / 2 + (a + b) / 2 * W, cz: (near ? 1 : -1) * (out + inn) / 2,
     };
 }
 const _inRegion = (r, x, z) => x >= r.x0 - BODY && x <= r.x1 + BODY && z >= r.z0 - BODY && z <= r.z1 + BODY;
@@ -136,9 +141,9 @@ function _buildYard() {
     const ground = add(new THREE.PlaneGeometry(70, 70), snow, 0, 0, 0); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
     // Each player's ground faintly in their colour, and trodden lines between.
     for (let slot = 0; slot < _n; slot++) {
-        const near = seatEdge(slot) === 'bottom', [a, b] = seatSpan(slot);
-        const h = add(new THREE.PlaneGeometry(W * (b - a), D / 2), new THREE.MeshBasicMaterial({ color: seat(slot).color, transparent: true, opacity: 0.16, depthWrite: false }),
-            -W / 2 + (a + b) / 2 * W, 0.01, (near ? 1 : -1) * D / 4);
+        const [a, b] = seatSpan(slot), rows = seatRow(slot).rows, r = _region(slot);
+        const h = add(new THREE.PlaneGeometry(W * (b - a), D / 2 / rows), new THREE.MeshBasicMaterial({ color: seat(slot).color, transparent: true, opacity: 0.16, depthWrite: false }),
+            -W / 2 + (a + b) / 2 * W, 0.01, r.cz);
         h.rotation.x = -Math.PI / 2;
     }
     const line = add(new THREE.PlaneGeometry(W, 0.12), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, 0); line.rotation.x = -Math.PI / 2;
@@ -154,6 +159,12 @@ function _buildYard() {
         const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), -W / 2 + e * W, 0.015, (seatEdge(slot) === 'bottom' ? 1 : -1) * D / 4);
         m.rotation.x = -Math.PI / 2;
     }
+    // Two rows on an end (past eight): a line between them.
+    if (_n > 4) [1, -1].forEach(side => {
+        const s0 = Array.from({ length: _n }, (_, s) => s).find(s => (seatEdge(s) === 'bottom') === (side > 0));
+        const rows = s0 == null ? 1 : seatRow(s0).rows;
+        for (let k = 1; k < rows; k++) { const m = add(new THREE.PlaneGeometry(W, 0.12), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, side * (D / 2 - k * D / 2 / rows)); m.rotation.x = -Math.PI / 2; }
+    });
     // Snow walls: packed blocks with a rounded cap.
     const block = new THREE.MeshStandardMaterial({ color: 0xa9c1da, roughness: 0.8 });
     WALLS.forEach(w => {
@@ -190,7 +201,7 @@ function _buildYard() {
 
 function _buildFig(slot) {
     const r = _region(slot);
-    const f = { slot, x: r.cx, z: (r.near ? 1 : -1) * (D / 2 - 1.2), face: r.near ? Math.PI : 0, region: r,
+    const f = { slot, x: r.cx, z: r.near ? Math.min(r.z1, D / 2 - 1.2) : Math.max(r.z0, -D / 2 + 1.2), face: r.near ? Math.PI : 0, region: r,
                 hits: 0, ammo: AMMO_START, still: 0, pack: 0, flinch: 0, cool: 0, moving: false, crouch: false, out: false };
     if (_stage.gl) {
         const c = _stage.character(slot);

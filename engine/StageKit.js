@@ -68,6 +68,23 @@ export function seatSpan(slot) {
     return n > 2 ? (seatRing(n)[slot]?.span || [0, 1]) : [0, 1];
 }
 
+/**
+ * On a TV past four, where a seat sits on its edge: depth 0 is the row at the
+ * edge, 1 the row inside it, out of `rows` rows that edge has (12 seats: the
+ * far edge has two rows, so two seats share each column there). Elsewhere
+ * { depth: 0, rows: 1 }. Games start a seat `depth` rows in from its edge, so
+ * two seats in one column never start on the same spot.
+ */
+export function seatRow(slot) {
+    const n = _seatN();
+    if (!(isScreen() && n > 4)) return { depth: 0, rows: 1 };
+    const zs = zonesFor(n, 1000, 1000), me = zs[slot];
+    if (!me) return { depth: 0, rows: 1 };
+    const ys = [...new Set(zs.filter(z => z.edge === me.edge).map(z => Math.round(z.rect.y)))].sort((a, b) => a - b);
+    const idx = ys.indexOf(Math.round(me.rect.y));
+    return { depth: me.edge === 'top' ? idx : ys.length - 1 - idx, rows: ys.length };
+}
+
 /** The most seats a game built for the ring takes: four on a phone, twelve on a TV. */
 export const maxSeats = () => (isScreen() ? MAX_SCREEN_SEATS : 4);
 

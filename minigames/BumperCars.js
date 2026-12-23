@@ -24,7 +24,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 // The rink: 9 x 14 for up to four; on a TV with more cars it grows with the
@@ -136,7 +136,8 @@ function _buildCar(slot) {
     // at two, the middle of each end, as it shipped; at four, the corners.
     const near = seatEdge(slot) === 'bottom';
     const span = seatSpan(slot);
-    const c = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2), vx: 0, vz: 0, head: near ? Math.PI : 0,
+    // A second row on that end (a TV past eight): a row further in.
+    const c = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2 - seatRow(slot).depth * 3.2), vx: 0, vz: 0, head: near ? Math.PI : 0,
                 cd: 0, stun: 0, immune: 0, spin: 0, by: -1, byAt: -99 };
     if (!_stage.gl) return c;
     const col = seat(slot).color;
