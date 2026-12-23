@@ -13,6 +13,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 const C_P1  = '#00ffff';
 const C_P2  = '#ff00ff';
@@ -401,7 +402,7 @@ function _draw() {
         const size = Math.round(_cw * 0.075);
         for (let pid = 0; pid < 2; pid++) {
             ctx.save();
-            if (pid === 1) { ctx.translate(_cw, _ch); ctx.rotate(Math.PI); }
+            if (pid === 1) { if (isScreen()) ctx.translate(0, -_ch / 2); else { ctx.translate(_cw, _ch); ctx.rotate(Math.PI); } }   // a TV: upright, in P2's half
             ctx.fillStyle = col;
             ctx.font = `900 ${size}px "Bebas Neue", sans-serif`;
             ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';

@@ -17,6 +17,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tunables. Lengths are fractions of the table's SHORT side (its width), so
 //    the game plays identically on any screen. Speeds are per SECOND (R1).
@@ -436,7 +437,7 @@ function _draw() {
     // Score, one copy per player, each upright from that player's edge
     for (let pid = 0; pid < 2; pid++) {
         ctx.save();
-        if (pid === 1) { ctx.translate(w, h); ctx.rotate(Math.PI); }
+        if (pid === 1) { if (isScreen()) ctx.translate(0, -h / 2); else { ctx.translate(w, h); ctx.rotate(Math.PI); } }   // a TV: upright, in P2's half
         ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
         ctx.font = '900 30px "Bebas Neue", sans-serif';
         ctx.fillStyle = pid === 0 ? '#ff6b6b' : '#6ba7ff';
@@ -455,7 +456,7 @@ function _draw() {
         ctx.globalAlpha = 1;
         for (let pid = 0; pid < 2; pid++) {
             ctx.save();
-            if (pid === 1) { ctx.translate(w, h); ctx.rotate(Math.PI); }
+            if (pid === 1) { if (isScreen()) ctx.translate(0, -h / 2); else { ctx.translate(w, h); ctx.rotate(Math.PI); } }   // a TV: upright, in P2's half
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.font = '900 46px "Bebas Neue", sans-serif';
             ctx.fillStyle = '#fff';

@@ -20,6 +20,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const COLS        = 5;
@@ -388,7 +389,10 @@ function _draw() {
     }
 
     _hud(0);
-    ctx.save(); ctx.translate(_W, _H); ctx.rotate(Math.PI); _hud(1); ctx.restore();
+    ctx.save();
+    // P2's copy reads from the far side of a phone; on a TV (screen mode) upright, above the grid.
+    if (isScreen()) ctx.translate(0, -_H + 190); else { ctx.translate(_W, _H); ctx.rotate(Math.PI); }
+    _hud(1); ctx.restore();
 }
 
 // Twelve faces, every one unchanged by a half turn — so one drawing serves both

@@ -15,6 +15,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 const TRAVEL_MS = 1200; // ms a note takes to fall from spawn to hit zone
 
@@ -191,7 +192,7 @@ function _buildDOM() {
 
     _p2ScoreEl = document.createElement('div');
     _p2ScoreEl.className = 'rf-score';
-    _p2ScoreEl.style.cssText += 'top:22px;right:22px;transform:rotate(180deg);color:#6ba7ff;';
+    _p2ScoreEl.style.cssText += 'top:22px;right:22px;' + (isScreen() ? '' : 'transform:rotate(180deg);') + 'color:#6ba7ff;';   // a TV: upright
     _p2ScoreEl.innerHTML = '<span class="rf-val">0</span><span class="rf-who">P2</span>';
 
     _overlay.appendChild(_p1ScoreEl);
@@ -212,7 +213,7 @@ function _buildDOM() {
         e.preventDefault();
         if (_isBot && _activePlayer === 1) return;
         const physLane = Math.min(2, Math.floor((e.clientX / window.innerWidth) * 3));
-        const logLane  = _activePlayer === 1 ? 2 - physLane : physLane;
+        const logLane  = _activePlayer === 1 && !isScreen() ? 2 - physLane : physLane;   // a TV never turns the board
         _handleTap(logLane);
     };
     _overlay.addEventListener('pointerdown', onDown);
@@ -228,12 +229,14 @@ function _buildDOM() {
 // ── Turn logic ────────────────────────────────────────────────────────────────
 
 function _showIndicator(text, rotated) {
+    rotated = rotated && !isScreen();
     _indicator.textContent = text;
     _indicator.style.opacity = '1';
     _indicator.style.transform = `translate(-50%,-50%) scale(1)${rotated ? ' rotate(180deg)' : ''}`;
 }
 
 function _hideIndicator(rotated) {
+    rotated = rotated && !isScreen();
     _indicator.style.opacity = '0';
     _indicator.style.transform = `translate(-50%,-50%) scale(.85)${rotated ? ' rotate(180deg)' : ''}`;
 }
@@ -259,7 +262,7 @@ function _paintScores() {
         _turnTag.style.bottom    = p1 ? '34px'  : 'auto';
         _turnTag.style.left      = p1 ? 'auto'  : '22px';
         _turnTag.style.right     = p1 ? '22px'  : 'auto';
-        _turnTag.style.transform = p1 ? 'none'  : 'rotate(180deg)';
+        _turnTag.style.transform = p1 || isScreen() ? 'none'  : 'rotate(180deg)';
     }
 }
 
@@ -269,7 +272,7 @@ function _startTurn(pid) {
     _activePlayer  = pid;
     _paintScores();
     _hideIndicator(pid === 1);
-    _gameBoard.style.transform = pid === 1 ? 'rotate(180deg)' : 'rotate(0deg)';
+    _gameBoard.style.transform = pid === 1 && !isScreen() ? 'rotate(180deg)' : 'rotate(0deg)';
     _lanes.forEach(l => l.innerHTML = '');
 
     _beats = SEQUENCES[_currentRound].map(b => ({
@@ -345,7 +348,7 @@ function _tick(now) {
         cancelAnimationFrame(_animId); _animId = null;
 
         if (_activePlayer === 0) {
-            _gameBoard.style.transform = 'rotate(180deg)';
+            if (!isScreen()) _gameBoard.style.transform = 'rotate(180deg)';
             _showIndicator('P2 GET READY!', true);
             _after(() => _startTurn(1), 3000);
         } else {
