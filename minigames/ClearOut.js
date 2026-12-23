@@ -12,6 +12,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tunables (fractions of screen width unless noted) ────────────────────────
 const GAME_TIME   = 40;     // seconds (safety / tiebreak)
@@ -296,7 +297,7 @@ function _draw() {
     _ctx.save(); _ctx.fillStyle = '#ff6a6a'; _ctx.font = '900 22px "Bebas Neue", sans-serif';
     _ctx.textAlign = 'left'; _ctx.textBaseline = 'bottom';
     _ctx.fillText(`P1 SIDE: ${bottom}`, 14, h - HUD_INSET); _ctx.restore();
-    _ctx.save(); _ctx.translate(w, 0); _ctx.rotate(Math.PI); _ctx.fillStyle = '#6aa8ff';
+    _ctx.save(); if (isScreen()) _ctx.translate(0, -h / 2); else { _ctx.translate(w, 0); _ctx.rotate(Math.PI); } _ctx.fillStyle = '#6aa8ff';
     _ctx.font = '900 22px "Bebas Neue", sans-serif'; _ctx.textAlign = 'left'; _ctx.textBaseline = 'bottom';
     _ctx.fillText(`P2 SIDE: ${top}`, 14, h - HUD_INSET); _ctx.restore();
 
@@ -341,9 +342,8 @@ function _drawClock() {
     // P2 is at the top and reading upside-down, so their "right of the gap" is
     // the screen's left of it. Anchor there and turn the text around.
     _ctx.save();
-    _ctx.translate(_gapX0 - gapPad, midY - wallPad);
-    _ctx.rotate(Math.PI);
-    _ctx.fillText(label, 0, 0);
+    if (isScreen()) _ctx.fillText(label, _gapX1 + gapPad, midY - wallPad - size * 1.3);   // a TV: upright, above the wall
+    else { _ctx.translate(_gapX0 - gapPad, midY - wallPad); _ctx.rotate(Math.PI); _ctx.fillText(label, 0, 0); }
     _ctx.restore();
 
     _ctx.restore();

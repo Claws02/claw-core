@@ -25,7 +25,7 @@
 
 import { state } from '../../AppHost.js';
 import { isBotSlot, seatFor, slotCount } from '../minigames/MinigameManager.js';
-import { zonesFor, seatRing, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
+import { zonesFor, seatRing, innerBox, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
 import * as Solo from '../minigames/SoloArena.js';
 
 // How many seats the round has: 2 unless the manager has seated more. At two,
@@ -35,13 +35,58 @@ import * as Solo from '../minigames/SoloArena.js';
 const _seatN = () => Math.max(2, Math.min(isScreen() ? MAX_SCREEN_SEATS : 4, slotCount() || 2));
 const _zones = stage => zonesFor(_seatN(), stage.width, stage.height);
 
-/** Which edge a seat sits at: 'bottom' (reads upright) or 'top' (turned). */
+/**
+ * Which edge a seat sits at: 'bottom' (near) or 'top' (far). Games use it for
+ * where a seat starts and which way is "theirs" across the arena.
+ *
+ * On a TV (screen mode) nothing is turned, but a seat still has a side: its
+ * zone's edge (the top half at two, the top row past four). Returning 'bottom'
+ * for every seat there put every player on the near side of the arena: one
+ * end of Snowball Fight's yard, one end of Bumper Cars' rink.
+ */
 export function seatEdge(slot) {
-    if (isScreen()) return 'bottom';
+    if (isScreen()) {
+        const z = zonesFor(_seatN(), 1000, 1000)[slot];
+        return z?.edge === 'top' ? 'top' : 'bottom';
+    }
     const n = _seatN();
     if (n <= 2) return slot === 1 ? 'top' : 'bottom';
     return seatRing(n)[slot]?.edge || 'bottom';
 }
+
+/**
+ * Where along its edge a seat sits, [from, to] in 0-1 across the screen: the
+ * whole edge at two, a half at three or four (seatRing), and on a TV past four
+ * the column of its zone in its row. Games place a seat's start inside it.
+ */
+export function seatSpan(slot) {
+    const n = _seatN();
+    if (isScreen() && n > 4) {
+        const inner = innerBox(1000, 1000), r = zonesFor(n, 1000, 1000)[slot]?.rect;
+        return r ? [(r.x - inner.x) / inner.w, (r.x + r.w - inner.x) / inner.w] : [0, 1];
+    }
+    return n > 2 ? (seatRing(n)[slot]?.span || [0, 1]) : [0, 1];
+}
+
+/**
+ * On a TV past four, where a seat sits on its edge: depth 0 is the row at the
+ * edge, 1 the row inside it, out of `rows` rows that edge has (12 seats: the
+ * far edge has two rows, so two seats share each column there). Elsewhere
+ * { depth: 0, rows: 1 }. Games start a seat `depth` rows in from its edge, so
+ * two seats in one column never start on the same spot.
+ */
+export function seatRow(slot) {
+    const n = _seatN();
+    if (!(isScreen() && n > 4)) return { depth: 0, rows: 1 };
+    const zs = zonesFor(n, 1000, 1000), me = zs[slot];
+    if (!me) return { depth: 0, rows: 1 };
+    const ys = [...new Set(zs.filter(z => z.edge === me.edge).map(z => Math.round(z.rect.y)))].sort((a, b) => a - b);
+    const idx = ys.indexOf(Math.round(me.rect.y));
+    return { depth: me.edge === 'top' ? idx : ys.length - 1 - idx, rows: ys.length };
+}
+
+/** The most seats a game built for the ring takes: four on a phone, twelve on a TV. */
+export const maxSeats = () => (isScreen() ? MAX_SCREEN_SEATS : 4);
 
 export function seat(slot) {
     const p = state.players[seatFor(slot)] || {};

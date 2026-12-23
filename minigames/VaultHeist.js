@@ -35,6 +35,7 @@ import { registerMinigameCleanup, isBotSlot, seatFor, reportScore } from './Mini
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const ROUND_TIME   = 20;
@@ -648,7 +649,7 @@ function _buildHud() {
         const half = document.createElement('div');
         // Inset past the manager's status pills at the outer edge (R1b).
         half.style.cssText = 'position:absolute;left:0;right:0;height:50%;pointer-events:none;' +
-            (slot === 0 ? 'bottom:0;' : 'top:0;transform:rotate(180deg);');
+            (slot === 0 ? 'bottom:0;' : 'top:0;' + (isScreen() ? '' : 'transform:rotate(180deg);'))   // a TV reads every half upright;
         const strip = document.createElement('div');
         strip.style.cssText = 'position:absolute;left:50%;bottom:52px;transform:translateX(-50%);padding:3px 12px;' +
             `border-radius:14px;background:rgba(8,10,20,.7);border:2px solid ${_css(slot)};white-space:nowrap;text-align:center;` + txt;

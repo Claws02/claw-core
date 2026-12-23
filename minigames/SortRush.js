@@ -26,7 +26,7 @@
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { zonesFor } from '../config/MinigameLayout.js';
+import { zonesFor, isScreen } from '../config/MinigameLayout.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
@@ -157,7 +157,7 @@ function _build() {
     // ends — the silhouette carries the game, but the word confirms it.
     _stageLabelTop = document.createElement('div');
     _stageLabelTop.className = 'sr-label';
-    _stageLabelTop.style.transform = 'rotate(180deg)';
+    _stageLabelTop.style.transform = isScreen() ? 'none' : 'rotate(180deg)';   // a TV reads both upright
     _stageLabel = document.createElement('div');
     _stageLabel.className = 'sr-label';
     _stage.appendChild(_stageLabelTop);

@@ -1,13 +1,14 @@
 # Status: claw-core
 
-**Updated:** 2026-12-21 · **State:** Active
+**Updated:** 2026-12-23 · **State:** Active
 **One line:** The shared minigame engine behind HundredBlockDash and CLAWGames: 46 live minigames, the manager, the 3D stage kit, the character rig and the phone-to-phone transport.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-- **Three fast minigames** (branch `claude/fast-minigames`, Caleb asked Dec 21 for faster-paced games in both apps): Sweeper (jump the crane arm), Coin Rush (20 s coin scramble with dash-shoves, a coin game) and Sky Fall (dodge the meteors). 3D stage, face-off hold, live at 2-4 seats, `MG_NET 'local'`. The branch also merges `6fe45ff` (the FINAL SCORE / load cover / Speed Boat map stack): #47 and #48 were merged into their stacked branches, never into main, so HBD main pointed at a commit only on a branch. Merging this PR puts that stack on main. Then HBD and CLAWGames bump to its merge.
+- **Twelve on a TV** (branch `claude/tv-twelve`, on top of `claude/tv-upright`, Dec 23): Bumper Cars, Tag, Musical Chairs, Snowball Fight, Block Party and Sack Race seat up to 12 on a CLAWGames TV.
+- **Screen mode upright** (branch `claude/tv-upright`, Dec 23): 12 games draw their second player upright on a CLAWGames TV, and Shell Game keeps picks hidden there. Behind `isScreen()`, so HundredBlockDash is unchanged. Then CLAWGames pins it.
 
 ## Next up (ranked)
 

@@ -31,7 +31,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing, zonesFor } from '../config/MinigameLayout.js';
+import { seatRing, zonesFor, isScreen } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, seatEdge, faceoffHud, effects, overheadCam } from '../engine/StageKit.js';
@@ -177,7 +177,8 @@ function _buildPads() {
     const root = _stage.hud;
     // At two, a row across each half as it shipped; at three or four, a row in
     // each seat's own zone, turned with it, and narrower buttons to fit.
-    const zones = _n > 2 ? zonesFor(_n, _stage.width, _stage.height) : null;
+    // On a TV (screen mode) even two players get their zones, upright.
+    const zones = _n > 2 || isScreen() ? zonesFor(_n, _stage.width, _stage.height) : null;
     const bw = _n > 2 ? 58 : 92, gap = _n > 2 ? 6 : 12;
     _seats().forEach(slot => {
         const half = document.createElement('div');
@@ -206,7 +207,7 @@ function _buildPads() {
 }
 
 /** A player's button k (0 = their left) → the position index on the table (0 = P1's left). */
-const _posFor = (slot, k) => (seatEdge(slot) === 'bottom' ? k : 2 - k);
+const _posFor = (slot, k) => (isScreen() || seatEdge(slot) === 'bottom' ? k : 2 - k);   // a TV turns no row
 
 // ── Rounds ───────────────────────────────────────────────────────────────────
 function _nextRound() {
@@ -235,7 +236,9 @@ function _pick(slot, k) {
     _pickT[slot] = _subT;
     if (_racing()) return _racePick(slot, k);
     // Your own button lights; the others only learn that you have locked in.
-    _pads[slot].forEach((b, i) => { b.style.opacity = i === k ? '1' : '.25'; b.style.transform = i === k ? 'scale(1.08)' : ''; });
+    // On a TV everybody sees every button, so all three just dim: locked in.
+    if (isScreen()) _pads[slot].forEach(b => { b.style.opacity = '.25'; b.style.transform = ''; });
+    else _pads[slot].forEach((b, i) => { b.style.opacity = i === k ? '1' : '.25'; b.style.transform = i === k ? 'scale(1.08)' : ''; });
     const alive = _alive(), inCount = alive.filter(s => _picks[s] != null).length;
     alive.forEach(o => {
         if (o === slot || seat(o).bot) return;

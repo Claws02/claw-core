@@ -23,6 +23,7 @@ import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, effects } from '../engine/StageKit.js';
 import * as Solo from './SoloArena.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Rules (unchanged from the 2D game) ───────────────────────────────────────
 const MATCH_TIME = 30;
@@ -116,7 +117,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         _buildWood();
         _cams = Array.from({ length: _n }, (_, slot) => {
             const c = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
-            c.up.set(0, slot === 0 ? 1 : -1, 0);  // the far half reads from its own end
+            c.up.set(0, slot === 0 || isScreen() ? 1 : -1, 0);  // the far half reads from its own end (a TV: upright)
             return c;
         });
     }
@@ -135,7 +136,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         const slot = p.y >= _stage.height / 2 ? 0 : 1;
         if (isBotSlot(slot)) return;
         // The far half is rolled 180°: P2's right is the stage's left.
-        _tap(slot, (right ? 1 : -1) * (slot === 0 ? 1 : -1));
+        _tap(slot, (right ? 1 : -1) * (slot === 0 || isScreen() ? 1 : -1));
     });
 
     const mid = 0;

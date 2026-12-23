@@ -30,11 +30,10 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 11, D = 16;
@@ -104,7 +103,7 @@ let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _tags = 0, _itTime = [0, 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _tags = 0; _itTime = new Array(_n).fill(0); _roofs = []; _roundMesh = null;
     _mapKey = _forceMap && MAPS[_forceMap] ? _forceMap : MAP_KEYS[(Math.random() * MAP_KEYS.length) | 0];
     _map = MAPS[_mapKey];
@@ -389,8 +388,10 @@ function _buildFig(slot) {
     // Each runner starts at their own end, under their zone: at two, a little off
     // the middle of each end, as it shipped; at three or four, under each corner.
     const near = seatEdge(slot) === 'bottom';
-    const x = _n === 2 ? (slot === 0 ? 1.2 : -1.2) : ((seatRing(_n)[slot].span[0] + seatRing(_n)[slot].span[1]) / 2 - 0.5) * W * 0.8;
-    const f = { slot, x, z: (near ? 1 : -1) * (D / 2 - 1.6), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
+    const sp = seatSpan(slot);
+    const x = _n === 2 ? (slot === 0 ? 1.2 : -1.2) : ((sp[0] + sp[1]) / 2 - 0.5) * W * 0.8;
+    // A second row on that end (a TV past eight): a row further in.
+    const f = { slot, x, z: (near ? 1 : -1) * (D / 2 - 1.6 - seatRow(slot).depth * 3), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
                 face: near ? Math.PI : 0, moving: false, hidden: false, frozen: 0, immune: 0, vx: 0, vz: 0 };
     _pushOut(f, _groundBlocks());
     if (_stage.gl) {

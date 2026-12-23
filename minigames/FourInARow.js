@@ -19,6 +19,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 // The classic board, 7 wide and 6 tall. It shipped 6×5 to keep rounds short —
@@ -342,10 +343,13 @@ function _draw() {
     // Each player's drop row and HUD, drawn once plain and once rotated so both
     // are upright from their owner's edge.
     _drawSide(0, w, h, g);
-    ctx.save(); ctx.translate(w, h); ctx.rotate(Math.PI); _drawSide(1, w, h, g); ctx.restore();
+    ctx.save(); ctx.translate(w, h); ctx.rotate(Math.PI); _drawSide(1, w, h, g, isScreen()); ctx.restore();
+    // On a TV (screen mode) the far player's arrows still point into the board,
+    // but their words are drawn upright along the top edge.
+    if (isScreen()) _sideWords(1, w, 74);
 }
 
-function _drawSide(pid, w, h, g) {
+function _drawSide(pid, w, h, g, noWords = false) {
     const ctx = _ctx;
     const { cell, x0, y0, gh } = g;
     const mine = _turn === pid && !_winLine;
@@ -367,12 +371,19 @@ function _drawSide(pid, w, h, g) {
     }
     ctx.globalAlpha = 1;
 
-    // Name, and whether it is your move.
+    if (!noWords) _sideWords(pid, w, h - 52);
+}
+
+// Name, and whether it is your move, with the text's baseline at y.
+function _sideWords(pid, w, y) {
+    const ctx = _ctx;
+    const mine = _turn === pid && !_winLine;
+    const color = pid === 0 ? '#ff5a5a' : '#5a9bff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.font = '900 20px "Bebas Neue", sans-serif';
     ctx.fillStyle = mine ? color : 'rgba(255,255,255,.35)';
     const label = mine ? 'YOUR MOVE' : 'WAITING…';
-    ctx.fillText(label, w / 2, h - 52);
+    ctx.fillText(label, w / 2, y);
 
     // Shot-clock bar, so the pressure is visible and not just a number.
     // A steady underline marks whose move it is, where the countdown bar used
@@ -380,7 +391,7 @@ function _drawSide(pid, w, h, g) {
     if (mine) {
         const bw = Math.min(w * 0.5, 220), bh = 5;
         ctx.fillStyle = color;
-        ctx.fillRect((w - bw) / 2, h - 46, bw, bh);
+        ctx.fillRect((w - bw) / 2, y + 6, bw, bh);
     }
 }
 

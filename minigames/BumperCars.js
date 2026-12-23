@@ -21,14 +21,16 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
-const W = 9, D = 14;               // the rink
+// The rink: 9 x 14 for up to four; on a TV with more cars it grows with the
+// square root of the count, so each car keeps about the same room.
+const W0 = 9, D0 = 14;
+let W = W0, D = D0;
 const MATCH_TIME = 45, TARGET = 3;
 const READY_TIME = 1.2;
 const R = 0.85;                    // car radius
@@ -51,7 +53,8 @@ let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
+    { const k = _n > 4 ? Math.sqrt(_n / 4) : 1; W = W0 * k; D = D0 * k; }
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _score = new Array(_n).fill(0);
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0, boostWant: false }));
     registerMinigameCleanup(_destroy);           // R3
@@ -132,8 +135,9 @@ function _buildCar(slot) {
     // Each car starts at its own driver's end of the rink, under their zone:
     // at two, the middle of each end, as it shipped; at four, the corners.
     const near = seatEdge(slot) === 'bottom';
-    const span = _n > 2 ? seatRing(_n)[slot].span : [0, 1];
-    const c = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2), vx: 0, vz: 0, head: near ? Math.PI : 0,
+    const span = seatSpan(slot);
+    // A second row on that end (a TV past eight): a row further in.
+    const c = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2 - seatRow(slot).depth * 3.2), vx: 0, vz: 0, head: near ? Math.PI : 0,
                 cd: 0, stun: 0, immune: 0, spin: 0, by: -1, byAt: -99 };
     if (!_stage.gl) return c;
     const col = seat(slot).color;

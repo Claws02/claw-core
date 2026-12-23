@@ -26,7 +26,9 @@
 //   of the screen, P2 the left.
 //
 // LIVE (MG_PROFILE.live): two, three or four side by side along one edge, a
-// dancer each in a line across the floor, slot 0 on the right as at two.
+// dancer each in a line across the floor, slot 0 on the right as at two. On a
+// TV (screen mode) up to twelve: smaller dancers closer together, the camera
+// further back, each card's marks in two rows.
 // ============================================================
 
 import { state } from '../../AppHost.js';
@@ -35,7 +37,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const PHRASES = [
@@ -56,6 +58,7 @@ const TAP_PX    = 16;
 const FIG_SCALE = 1.05;
 const X         = [1.9, -1.9];  // P1 on the right
 const GAP       = 1.7;          // dancer to dancer at three or four
+const GAP_BIG   = 1.25;         // ...and past four (a TV)
 
 const MOVES = ['raise', 'drop', 'pointL', 'pointR', 'clap'];
 const GLYPH = { raise: '⬆', drop: '⬇', pointL: '⬅', pointR: '➡', clap: '👏' };
@@ -76,7 +79,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
     _hold = false;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _score = _seats().map(() => 0); _phase = 'intro'; _t = 0; _beat = 0; _bpm = PHRASES[0].bpm; _lastBeat = -1; _ph = -1; _stageOf = '';
     _bot = _seats().map(() => ({ queue: [] }));
     _plan = PHRASES.map(p => {
@@ -123,7 +126,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         const f = { slot };
         if (_stage.gl) {
             const c = _stage.character(slot);
-            c.rig.root.scale.setScalar(_n > 2 ? FIG_SCALE * 0.88 : FIG_SCALE);
+            c.rig.root.scale.setScalar(_n > 4 ? FIG_SCALE * 0.68 : _n > 2 ? FIG_SCALE * 0.88 : FIG_SCALE);
             c.rig.root.position.set(_x(slot), 0.17, 0.5);
             c.anim.face(0, true);
             c.anim.play('groove', { rate: _bpm / 60 });
@@ -134,7 +137,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     // A ring on the floor under each dancer: flashes green on a hit, red on a miss.
     _rings = _seats().map(slot => {
         if (!_stage.gl) return null;
-        const m = new THREE.Mesh(_n > 2 ? new THREE.RingGeometry(0.5, 0.78, 36) : new THREE.RingGeometry(0.62, 0.92, 36),
+        const m = new THREE.Mesh(_n > 4 ? new THREE.RingGeometry(0.36, 0.56, 36) : _n > 2 ? new THREE.RingGeometry(0.5, 0.78, 36) : new THREE.RingGeometry(0.62, 0.92, 36),
             new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
         m.rotation.x = -Math.PI / 2; m.position.set(_x(slot), 0.2, 0.5);
         _stage.add(m);
@@ -166,9 +169,12 @@ function _finish(w, rank) { if (_done) return; reportScore(_score.slice(), { uni
 // The line of dancers: at two the shipped pair, at three or four evenly
 // spaced, slot 0 on the right.
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
-const _x = slot => (_n === 2 ? X[slot] : ((_n - 1) / 2 - slot) * GAP);
+const _x = slot => (_n === 2 ? X[slot] : ((_n - 1) / 2 - slot) * (_n > 4 ? GAP_BIG : GAP));
 
-function _playCam() { return _n > 2 ? { pos: [0, 3.5, 10.6], look: [0, 1.5, -1.2] } : { pos: [0, 3.2, 9.4], look: [0, 1.6, -1.2] }; }
+function _playCam() {
+    if (_n > 4) return { pos: [0, 4.6, 15.5], look: [0, 1.4, -1.2] };   // a line of up to twelve, all in frame
+    return _n > 2 ? { pos: [0, 3.5, 10.6], look: [0, 1.5, -1.2] } : { pos: [0, 3.2, 9.4], look: [0, 1.6, -1.2] };
+}
 
 // ── Phrases ──────────────────────────────────────────────────────────────────
 function _nextPhrase() {
@@ -420,7 +426,7 @@ function _layCards(p) {
     _cards.part = '';
     _cards.list = p.moves.map(m => {
         const c = document.createElement('div');
-        c.style.cssText = `width:${_n > 2 ? 62 : 54}px;height:72px;border-radius:10px;` + 'background:rgba(20,12,24,.78);border:3px solid rgba(255,255,255,.25);' +
+        c.style.cssText = `width:${_n > 4 ? 88 : _n > 2 ? 62 : 54}px;height:${_n > 4 ? 82 : 72}px;border-radius:10px;` + 'background:rgba(20,12,24,.78);border:3px solid rgba(255,255,255,.25);' +
             'display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .08s,opacity .15s;opacity:.4;';
         const g = document.createElement('div');
         g.style.cssText = 'font-size:30px;line-height:34px;color:#fff;visibility:hidden;';
@@ -429,7 +435,8 @@ function _layCards(p) {
         // to P1 (right).
         const marks = document.createElement('div');
         const many = _n > 2;
-        marks.style.cssText = `display:flex;gap:${many ? 2 : 5}px;margin-top:3px;`;
+        // Past four the marks wrap, six to a row.
+        marks.style.cssText = `display:flex;gap:${many ? 2 : 5}px;margin-top:3px;` + (_n > 4 ? 'flex-wrap:wrap;justify-content:center;width:82px;' : '');
         const dot = [];
         _seats().reverse().forEach(slot => {
             const e = document.createElement('div');
@@ -480,8 +487,8 @@ function _buildPops() {
         // Over the seat's own strip: slot 0 on the right.
         box.style.cssText = `position:absolute;left:${100 * (_n - 1 - slot + 0.5) / _n}%;top:44%;transform:translate(-50%,-50%) scale(.8);text-align:center;` +
             'white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s,transform .12s;text-shadow:0 3px 0 rgba(0,0,0,.45),0 0 14px rgba(0,0,0,.35);';
-        const big = document.createElement('div'); big.style.cssText = _n > 2 ? 'font-size:26px;line-height:30px;' : 'font-size:40px;line-height:44px;';
-        const sub = document.createElement('div'); sub.style.cssText = _n > 2 ? 'font-size:14px;color:#fff;' : 'font-size:18px;color:#fff;';
+        const big = document.createElement('div'); big.style.cssText = _n > 4 ? 'font-size:17px;line-height:20px;' : _n > 2 ? 'font-size:26px;line-height:30px;' : 'font-size:40px;line-height:44px;';
+        const sub = document.createElement('div'); sub.style.cssText = _n > 4 ? 'font-size:11px;color:#fff;' : _n > 2 ? 'font-size:14px;color:#fff;' : 'font-size:18px;color:#fff;';
         box.append(big, sub);
         _stage.hud.appendChild(box);
         return { box, big, sub, until: 0, text: '' };

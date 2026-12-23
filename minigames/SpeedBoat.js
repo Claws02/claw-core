@@ -26,6 +26,7 @@ import { createGhosts } from '../engine/Ghosts.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, touch, effects } from '../engine/StageKit.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tuning. The sim runs in RIVER WIDTHS (u across 0–1, d along), as the 2D
 // game did; RW turns a width into world units for drawing. ──────────────────
@@ -94,7 +95,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         _buildScene();
         _cams = _slots().map(slot => {
             const c = new THREE.PerspectiveCamera(58, 1, 0.1, 160);
-            c.up.set(0, slot === 0 ? 1 : -1, 0);  // the far half reads from its own end
+            c.up.set(0, slot === 0 || isScreen() ? 1 : -1, 0);  // the far half reads from its own end (a TV: upright)
             return c;
         });
     }
@@ -136,7 +137,7 @@ function _buildMaps() {
         (_solo ? 'top:calc(env(safe-area-inset-top, 0px) + 64px);' : 'top:50%;transform:translateY(-50%);');
     (_solo ? [0] : [1, 0]).forEach(slot => {
         const m = createCourseMap({ compact: true });
-        if (!_solo && slot === 1) m.el.style.transform = 'rotate(180deg)';
+        if (!_solo && slot === 1 && !isScreen()) m.el.style.transform = 'rotate(180deg)';
         wrap.appendChild(m.el);
         _maps.push(m);
     });
@@ -316,7 +317,7 @@ function _frame(dt) {
             if (isBotSlot(b.slot)) _botDrive(b, dt);
             else if (!b.finished) {
                 // The far half is rolled 180°, so P2's right is the stage's left.
-                const dx = (b.slot === 0 ? 1 : -1) * _in.seat(b.slot).dx;
+                const dx = (b.slot === 0 || isScreen() ? 1 : -1) * _in.seat(b.slot).dx;
                 b.u = Math.max(BOAT_W / 2, Math.min(1 - BOAT_W / 2, b.u + dx * STEER * dt));
                 b.yaw = -dx * 0.35;
             }

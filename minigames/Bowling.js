@@ -20,6 +20,7 @@ import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManag
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
 import { seat, faceoffHud, touch, effects } from '../engine/StageKit.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const FRAMES = 2;
@@ -79,7 +80,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         _buildAlley();
         _cams = [0, 1].map(slot => {
             const c = new THREE.PerspectiveCamera(56, 1, 0.1, 80);
-            c.up.set(0, slot === 0 ? 1 : -1, 0);     // the far half reads from its own end
+            c.up.set(0, slot === 0 || isScreen() ? 1 : -1, 0);     // the far half reads from its own end (a TV: upright)
             return c;
         });
     }
@@ -263,7 +264,8 @@ function _isDown(p) {
 // their right is the world's −x. Mixing the two frames is what sent P2's balls
 // the opposite way to the flick.
 const _rightX = slot => (slot === 0 ? 1 : -1);             // the world x of a player's right
-const _playerXY = (slot, x, y) => (slot === 0 ? [x, -y] : [-x, y]);   // stage → (right, forward)
+// On a TV (screen mode) P2's half isn't rolled: up the screen is forward and right is right, as for P1.
+const _playerXY = (slot, x, y) => (slot === 0 || isScreen() ? [x, -y] : [-x, y]);   // stage → (right, forward)
 
 function _release(slot, r) {
     const L = _lanes[slot];

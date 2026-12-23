@@ -24,6 +24,7 @@ import { registerMinigameCleanup, isBotSlot, seatFor, reportScore } from './Mini
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const MATCH_TIME = 40;
@@ -518,7 +519,7 @@ function _buildHud() {
     [0, 1].forEach(slot => {
         const half = document.createElement('div');
         half.style.cssText = 'position:absolute;left:0;right:0;height:50%;pointer-events:none;' +
-            (slot === 0 ? 'bottom:0;' : 'top:0;transform:rotate(180deg);');
+            (slot === 0 ? 'bottom:0;' : 'top:0;' + (isScreen() ? '' : 'transform:rotate(180deg);'))   // a TV reads every half upright;
         const strip = document.createElement('div');
         const col = '#' + _css(slot).toString(16).padStart(6, '0');
         strip.style.cssText = 'position:absolute;left:50%;bottom:52px;transform:translateX(-50%);padding:3px 12px;' +
