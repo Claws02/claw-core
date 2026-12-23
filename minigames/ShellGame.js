@@ -207,7 +207,7 @@ function _buildPads() {
 }
 
 /** A player's button k (0 = their left) → the position index on the table (0 = P1's left). */
-const _posFor = (slot, k) => (seatEdge(slot) === 'bottom' ? k : 2 - k);
+const _posFor = (slot, k) => (isScreen() || seatEdge(slot) === 'bottom' ? k : 2 - k);   // a TV turns no row
 
 // ── Rounds ───────────────────────────────────────────────────────────────────
 function _nextRound() {

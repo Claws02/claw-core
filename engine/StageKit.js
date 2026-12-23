@@ -35,9 +35,20 @@ import * as Solo from '../minigames/SoloArena.js';
 const _seatN = () => Math.max(2, Math.min(isScreen() ? MAX_SCREEN_SEATS : 4, slotCount() || 2));
 const _zones = stage => zonesFor(_seatN(), stage.width, stage.height);
 
-/** Which edge a seat sits at: 'bottom' (reads upright) or 'top' (turned). */
+/**
+ * Which edge a seat sits at: 'bottom' (near) or 'top' (far). Games use it for
+ * where a seat starts and which way is "theirs" across the arena.
+ *
+ * On a TV (screen mode) nothing is turned, but a seat still has a side: its
+ * zone's edge (the top half at two, the top row past four). Returning 'bottom'
+ * for every seat there put every player on the near side of the arena: one
+ * end of Snowball Fight's yard, one end of Bumper Cars' rink.
+ */
 export function seatEdge(slot) {
-    if (isScreen()) return 'bottom';
+    if (isScreen()) {
+        const z = zonesFor(_seatN(), 1000, 1000)[slot];
+        return z?.edge === 'top' ? 'top' : 'bottom';
+    }
     const n = _seatN();
     if (n <= 2) return slot === 1 ? 'top' : 'bottom';
     return seatRing(n)[slot]?.edge || 'bottom';
