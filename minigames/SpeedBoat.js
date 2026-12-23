@@ -20,6 +20,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot as _botSlot, reportScore } from './MinigameManager.js';
+import { createCourseMap } from './CourseMap.js';
 import * as Solo from './SoloArena.js';
 import { createGhosts } from '../engine/Ghosts.js';
 import { createStage } from '../engine/Stage.js';
@@ -63,6 +64,7 @@ let _overlay = null, _stage = null, _dir = null, _hud = null, _in = null, _fx = 
 let _boats = [], _rows = [], _cams = [], _botAim = [0.5, 0.5];
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -1, _count = 0, _endAt = 0;
 let _solo = false, _ghosts = null;
+let _maps = [];                          // the river map: one per reader (see _buildMaps)
 const _slots = () => (_solo ? [0] : [0, 1]);
 const isBotSlot = slot => !_solo && _botSlot(slot);
 
@@ -97,6 +99,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         });
     }
     _boats = _slots().map(_buildBoat);
+    _buildMaps();
     _slots().forEach(slot => _hud.hint(slot, isBotSlot(slot) ? '' : 'DRAG ⬅➡ TO STEER · TAP TO CHANGE GEAR'));
     if (_solo && _stage.gl) _ghosts = createGhosts(_stage, { build: _ghostBoat, y: 1.9 });
 
@@ -115,7 +118,45 @@ function _destroy() {
     _ghosts?.dispose(); _ghosts = null;
     if (_stage) { _stage.views = null; _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _boats = []; _rows = []; _cams = []; _dir = null; _hud = null; _in = null; _fx = null;
+    _boats = []; _rows = []; _cams = []; _dir = null; _hud = null; _in = null; _fx = null; _maps = [];
+}
+
+// ── The river map ────────────────────────────────────────────────────────────
+// A strip from the start to the flag with a dot for each boat, so everyone can
+// see who is ahead and by how much without reading percentages. Two players on
+// one phone: two strips back to back across the middle, where the halves meet,
+// each turned to face its own player so the flag is on their right. One player
+// (a time trial, online): one strip along the top, with the other phones' boats.
+function _buildMaps() {
+    _maps = [];
+    const root = _stage?.hud;
+    if (!root) return;
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:absolute;left:14%;right:14%;pointer-events:none;' +
+        (_solo ? 'top:calc(env(safe-area-inset-top, 0px) + 64px);' : 'top:50%;transform:translateY(-50%);');
+    (_solo ? [0] : [1, 0]).forEach(slot => {
+        const m = createCourseMap({ compact: true });
+        if (!_solo && slot === 1) m.el.style.transform = 'rotate(180deg)';
+        wrap.appendChild(m.el);
+        _maps.push(m);
+    });
+    root.appendChild(wrap);
+    _renderMaps();
+}
+
+const _p = b => (b.finished ? 1 : Math.min(1, b.d / COURSE));
+function _renderMaps() {
+    if (!_maps.length || !_boats.length) return;
+    let racers;
+    if (_solo) {
+        const me = _boats[0];
+        racers = Solo.ghosts().map((g, k) => ({ id: 'g' + (g.id ?? k), p: g.state?.done ? 1 : (g.state?.p || 0),
+            color: g.color || '#cbd5e1', label: String(g.name || '').slice(0, 8) }));
+        racers.push({ id: 'me', p: _p(me), color: seat(0).css, label: 'YOU' });
+    } else {
+        racers = _boats.map(b => ({ id: b.slot, p: _p(b), color: seat(b.slot).css, label: String(seat(b.slot).name || '').slice(0, 8) }));
+    }
+    _maps.forEach(m => m.update(racers));
 }
 function _finish(w) { if (_done) return; _destroy(); _onWin?.(w); }
 
@@ -423,6 +464,7 @@ function _draw(b, dt) {
 
 function _renderHud() {
     if (!_hud) return;
+    _renderMaps();
     if (_solo) return _renderSoloHud();
     const lead = _boats[0].d === _boats[1].d ? -1 : _boats[0].d > _boats[1].d ? 0 : 1;
     [0, 1].forEach(slot => {
@@ -452,7 +494,8 @@ function _end() {
         return;
     }
     const w = _winner;
-    reportScore(_boats.map(b => b.finished ? +b.finished.toFixed(2) : Math.round(b.d / COURSE * 100) + '% down river'), { lower: true, fmt: _fmtT, label: 'FINISH TIME' });
+    reportScore(_boats.map(b => b.finished ? +b.finished.toFixed(2) : Math.round(b.d / COURSE * 100) + '% down river'),
+        { lower: true, fmt: _fmtT, label: 'FINISH TIME', track: _boats.map(_p) });
     if (_stage) _stage.views = null;               // the director's shots are full-frame
     _dir.close({
         winner: w, figs: _boats.filter(b => b.rig).map(b => ({ slot: b.slot, rig: b.rig, anim: b.anim })),

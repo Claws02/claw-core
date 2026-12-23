@@ -1,6 +1,6 @@
 # claw-core — context for Claude
 
-The shared minigame engine behind **HundredBlockDash** and **CLAWGames**: 43
+The shared minigame engine behind **HundredBlockDash** and **CLAWGames**: 46
 live minigames, `MinigameManager`, the 3D stage kit, character models/rig,
 and phone-to-phone net transport. Not an app: mounted as a submodule at
 `<app>/src/claw-core`. three.js **r128** and cannon.js 0.6.2 as globals

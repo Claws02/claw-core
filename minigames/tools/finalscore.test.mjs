@@ -23,6 +23,9 @@ eq(marginLine(normalise([3, 1], { unit: 'goals', one: 'goal' }), 0, N), 'Red won
 eq(marginLine(normalise([2, 3], { unit: 'goals', one: 'goal' }), 1, N), 'Blue won by 1 goal', 'one goal');
 eq(marginLine(normalise([2, 2], { unit: 'rounds', one: 'round' }), -1, N), 'Dead level at 2 rounds', 'draw');
 eq(marginLine(normalise([31.2, 29.7], { lower: true, fmt: v => v.toFixed(1) + 's' }), 1, N), 'Blue won by 1.5s', 'time');
+eq(JSON.stringify(normalise([40.1, '63% down river'], { lower: true, track: [1, 0.634] }).track), '[1,0.634]', 'course map positions pass through');
+eq(normalise([40.1, 50], { track: [2, -1] }).track.join(), '1,0', 'course map positions stay on the river');
+eq(normalise([40.1, 50], { track: [1] }).track, null, 'a short course list is dropped');
 eq(marginLine(normalise([5, 9, 7], { unit: 'pins', one: 'pin' }), 1, N), 'Blue won by 2 pins over Green', 'three seats');
 eq(marginLine(normalise([42.1, '80% round'], { lower: true }), 0, N), 'Red finished first', 'did not finish');
 eq(marginLine(normalise([4, 4], { unit: 'rounds', one: 'round' }), 0, N), 'Level at 4 rounds, Red took it on the tiebreak', 'tiebreak');

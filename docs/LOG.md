@@ -3,11 +3,29 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-21 · Three fast minigames: Sweeper, Coin Rush, Sky Fall
+
+- **Did:** Caleb asked for faster-paced minigames for both apps. Pitched eight; built the top three on the 3D stage (face-off hold, overhead camera, live at 2-4 seats, bots in empty seats). `minigames/Sweeper.js`: a striped crane arm sweeps a turntable at ankle height; tap to jump; it speeds up, a second arm joins at 12 s (2.65 rad behind, so two seats across the deck are not hit on one frame), and it reverses after an amber warning (2.5 flashes/s). Three hearts; last one standing; ends itself near 28 s, 40 s net. `minigames/CoinRush.js`: 20 s on the fountain park lawn; drag to run, tap to dash; a dash into a rival spills up to 3 of their coins; showers from the fountain every 5 s; gems worth 3; coin game (R6b, payout capped at 30); pop rate scales with seats. `minigames/SkyFall.js`: meteors with growing shadows and a blast ring, some aimed at players; two hearts; from 22 s the METEOR STORM aims every rock and the rope pulls in to 40% by 33 s; 40 s net. Both elimination games report hits taken (lower is better) so the FINAL SCORE screen never reads "level". Registry rows in every table (`MG_TYPES`, `MG_INFO` with `descPlain` for Coin Rush, `MG_NET 'local'`, `MG_SHAPE 'arena'`, `MG_ORIENTATION_MAP 'faceoff'`, `MG_PROFILE live seats [2, 4]`) and `MG_MODULES`. Also merged `6fe45ff` so #47/#48 (stranded on stacked branches) reach main.
+- **Verified:** through both apps, per CLAUDE.md. HBD: `qa/sweeper.js`, `qa/coinrush.js`, `qa/skyfall.js` (real taps and drags, each rule, a hard bot beats an idle player, no leaks, no errors), `qa/fourstage.js` (each of four seats drives only its own figure), `QA_ONLY=... qa/livegames.js 3 4` (55/55), `qa/arcade.js` (FINAL SCORE then coins, no mesh drift), `qa/surfaces.js` (the one failure, MG_NET vs wire for six parallel games, predates this), `npm run check`, `qa/ci-smoke.js`. CLAWGames: `QA_ONLY=... qa/smoke.js` (all three end to end). `node minigames/tools/finalscore.test.mjs` (46/46), `node net/transport.test.mjs`. Four-bot rounds measured by game clock: Sweeper 13-21 s, Coin Rush 20 s, Sky Fall 28-33 s.
+- **Left:** phone play-tests (STATUS, Waiting on Caleb). No intro clips yet (both apps fall back to the still card). Local only: not playable across phones; Coin Rush is the best candidate for `parallel` later.
+
 ## 2026-12-19 · Steadier matchmaking: an app's own relay list and a real fallback
 
 - **Did:** `net/NetTransport.js`: an app can name the Nostr relays its rooms signal through (`RELEASE.nostrRelays`, `wss://` only); without one, Trystero keeps picking 5 of its built-in relays from the app id, as before (HBD unchanged). After joining over Nostr, a join now waits up to 6 s (`SIGNAL_WAIT_MS`) for one relay socket to open and moves to the BitTorrent trackers if none does. Before, `joinRoom` never threw on dead relays, so the torrent fallback could never run. New `signal()` reports the strategy and how many relay sockets are open, for a "can't reach matchmaking" hint.
 - **Verified:** `node net/transport.test.mjs` (13 checks, stubbed Trystero: list passed through, non-wss entries dropped, fallback after the wait, early exit when a relay opens, forced strategy never falls back, no list = no change). `node --check`. CLAWGames runs its probes on the pointer bump.
 - **Left:** Real-network proof is CLAWGames' new online CI job and a phone test. Two phones meet only on the same strategy, so a phone that fell back to torrent can't see one that stayed on Nostr.
+
+## 2026-12-17 · Speed Boat river map, in the race and on the end screen
+
+- **Did:** New `minigames/CourseMap.js`: a strip from the start to the flag with a dot and name for each racer. Speed Boat draws it during the race: two players on one phone get two strips back to back where the halves meet, each turned to face its own player; one boat per phone gets one strip along the top with the other phones' boats. `reportScore` takes an optional `track` (0..1 per seat) and the FINAL SCORE screen draws the same map under the scores; Speed Boat sends it. `MG_COURSE.speedboat` in the registry turns an online score back into a course position so HBD's online results can draw the map too.
+- **Verified:** `node minigames/tools/finalscore.test.mjs` (new cases: positions pass through, are kept on the river, a short list is dropped) and `match.test.mjs`; every changed file parses. Pictures come from HBD's Speed Boat-only sweep on the pointer bump.
+- **Left:** Phone check: a two-player race on one phone, and an online race.
+
+## 2026-12-16 · A cover between GO! and a minigame's first frame
+
+- **Did:** After GO! a minigame's file was fetched (over the network on its first play), its scene built in one blocking go, and its materials compiled the first time it drew: a beat of the empty ready board, then the game in one jump with a stutter. The intro card now starts fetching the game's file while it is read, and `_launchGame` puts a cover with the game's icon and name over the layer, lets it reach the screen, builds the game, and fades it after the game has drawn twice (`#mg-load-cover`, `loadCoverUp()` for QA). The cover is taken down on any end, including a failed launch.
+- **Verified:** The module parses; HBD's arcade sweep checks the cover never stays up more than 3 s into a game.
+- **Left:** Phone check: the first play of a 3D game (Kart, Tank Clash) after a fresh install.
 
 ## 2026-12-16 · FINAL SCORE screen before the coins, in every game
 

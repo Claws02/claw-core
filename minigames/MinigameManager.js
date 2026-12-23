@@ -62,6 +62,9 @@ const MG_MODULES = {
     pancakes: () => import('./PancakeStack.js'),
     shellgame: () => import('./ShellGame.js'),
     brainrot: () => import('./BrainrotTower.js'),
+    sweeper: () => import('./Sweeper.js'),
+    coinrush: () => import('./CoinRush.js'),
+    skyfall: () => import('./SkyFall.js'),
 };
 
 // The single place that knows which file a game lives in. Exported so the QA
@@ -439,6 +442,9 @@ function _showIntroCard(mgType) {
     const info = MG_INFO[mgType];
     document.getElementById('mg-intro-icon').textContent  = info.icon;
     document.getElementById('mg-intro-title').textContent = info.title;
+    // Fetch the game's file now, while the card is being read, so GO! doesn't
+    // wait on the network. The browser keeps the module; the launch reuses it.
+    try { loadMinigame(mgType).catch(() => {}); } catch (e) {}
     document.getElementById('mg-intro-desc').textContent  = descOf(mgType);
     _setPracticeBanner(false);
     _setPracticeButton(false);
@@ -994,17 +1000,73 @@ export function extendWatchdog(ms) {
     if (_minigameTimeout && state.mgActive) _armWatchdog(ms);
 }
 
+// ---- The cover between GO! and the game's first frame ----
+//
+// After GO! the game's file was fetched (on its first play, over the network)
+// and its whole scene built in one blocking go, then the GPU compiled every
+// material the first time the game drew. On a phone that was a beat of the
+// empty ready board, the game appearing in one jump and its first second
+// stuttering. Now the file is fetched while the intro card is up, a cover with
+// the game's name goes over the layer before the build, and it fades once the
+// game has drawn twice, so the first thing anyone sees of a game is the game.
+const _nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+let _coverEl = null, _coverT = null;
+
+function _showLoadCover(type) {
+    const layer = document.getElementById('minigame-layer');
+    if (!layer) return;
+    clearTimeout(_coverT);
+    if (!_coverEl) {
+        _coverEl = document.createElement('div');
+        _coverEl.id = 'mg-load-cover';
+        _coverEl.setAttribute('role', 'status');
+        _coverEl.style.cssText = 'position:absolute;inset:0;z-index:400;display:flex;flex-direction:column;' +
+            'align-items:center;justify-content:center;gap:8px;background:radial-gradient(circle at 50% 45%,#2a1f4d,#120c26 70%);' +
+            'color:#fff;pointer-events:none;transition:opacity 220ms ease;font-family:"Bebas Neue",sans-serif;letter-spacing:2px;';
+        _coverEl.innerHTML = '<div class="mlc-icon" style="font-size:54px;line-height:1"></div>' +
+            '<div class="mlc-title" style="font-size:34px"></div>' +
+            '<div style="font-size:15px;opacity:.6">GET READY</div>';
+    }
+    const info = MG_INFO[type] || {};
+    _coverEl.querySelector('.mlc-icon').textContent = info.icon || '🎮';
+    _coverEl.querySelector('.mlc-title').textContent = info.title || 'MINIGAME';
+    _coverEl.style.opacity = '1';
+    _coverEl.style.display = 'flex';
+    layer.appendChild(_coverEl);
+}
+
+function _hideLoadCover() {
+    if (!_coverEl || _coverEl.style.display === 'none') return;
+    _coverEl.style.opacity = '0';
+    clearTimeout(_coverT);
+    _coverT = setTimeout(() => { if (_coverEl) _coverEl.style.display = 'none'; }, 240);
+}
+
+/** Is the load cover up? (QA) */
+export function loadCoverUp() { return !!_coverEl && _coverEl.style.display !== 'none' && _coverEl.style.opacity !== '0'; }
+
 async function _launchGame() {
+    const type = state.mgType;
+    _showLoadCover(type);
     try {
-        const loader = MG_MODULES[state.mgType] || MG_MODULES[MG_TYPES[0]];
+        const loader = MG_MODULES[type] || MG_MODULES[MG_TYPES[0]];
         const mod    = await loader();
+        // Let the cover reach the screen before the build blocks the thread.
+        await _nextFrame(); await _nextFrame();
+        if (state.mgType !== type || state.gameState !== 'MINIGAME') { _hideLoadCover(); return; }
         // RhythmForge legitimately takes ~57 s (3 rounds × 2 players + transitions).
         // 90 s gives every game a comfortable safety margin — except the four
         // that deliberately run to a conclusion instead of to a clock, which
         // declare their own in MG_WATCHDOG_MS.
-        _armWatchdog(MG_WATCHDOG_MS[state.mgType] || 90000);
+        _armWatchdog(MG_WATCHDOG_MS[type] || 90000);
         mod.start(_sp(1).isBot, winMinigame, Bot.skill());
+        // The game added its own layers after the cover: keep the cover last.
+        if (_coverEl && _coverEl.parentNode) _coverEl.parentNode.appendChild(_coverEl);
+        // Two frames drawn: the scene is up and its materials compiled.
+        await _nextFrame(); await _nextFrame();
+        _hideLoadCover();
     } catch (e) {
+        _hideLoadCover();
         console.error('[MinigameManager] _launchGame failed:', e);
         endMinigame(-1);
     }
@@ -1413,6 +1475,7 @@ function _finishPractice(winnerId) {
 }
 
 export function endMinigame(winnerId) {
+    _hideLoadCover();
     clearTimeout(_minigameTimeout);
     _minigameTimeout = null;
     clearInterval(_botTraceInt);

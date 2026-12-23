@@ -54,6 +54,9 @@ export const MG_TYPES = [
     'pancakes',
     'shellgame',
     'brainrot',
+    'sweeper',
+    'coinrush',
+    'skyfall',
 ];
 
 // `descPlain` (coin games only): the rules without the payout copy, for rounds
@@ -102,6 +105,9 @@ export const MG_INFO = {
     pancakes: { icon: '🥞', title: 'PANCAKE STACK', desc: 'Turn the phone sideways: a plate each, on its own little diner table. A pancake slides back and forth over your plate — TAP to drop it. The ring under it goes green when you\'re lined up. They\'re real pancakes: drop one off-centre and the stack leans; miss the plate and it\'s on the floor. Each one that lands makes the next slide faster. TALLEST STACK, plate to top, after 40 seconds wins!' },
     shellgame: { icon: '🥤', title: 'SHELL GAME', desc: 'Three brass cups, one pea. A cup lifts to show you the pea, then Madame Fortuna shuffles. When she stops, tap LEFT, MIDDLE or RIGHT on your half — as YOU see the table from your end. The FIRST RIGHT ANSWER wins the round; a wrong cup locks you out of that round. Every shuffle is longer and faster than the last. First to 3 rounds wins!' },
     brainrot: { icon: '🗼', title: 'BRAINROT TOWER', desc: 'One claw machine, one tower, everybody takes turns: hold the phone upright and pass it on. Slide to aim, then press DROP. Twenty-four silly plush critters, every one a different shape, all piling up together. There is no clock on the match: it goes until somebody knocks ANYTHING off the plinth, and that player loses. Dither on your turn and the claw drops it wherever it is.' },
+    sweeper: { icon: '🌀', title: 'SWEEPER', desc: 'Lay the phone flat between you. Everybody stands round one turntable in the works yard while a striped crane arm sweeps the deck at ankle height. TAP your zone to JUMP it. The arm keeps speeding up, a second arm swings out at 12 seconds, and when it flashes amber it is about to REVERSE. Get clipped and you lose a heart; lose all three and you are swept off the deck. Last one standing wins!' },
+    coinrush: { icon: '🪙', title: 'COIN RUSH', desc: '🪙 COIN GAME — 20 seconds on the fountain park lawn, and coins everywhere. DRAG on your zone to run and grab them; a 💎 gem is worth 3, and every few seconds the fountain throws a SHOWER into the middle. TAP to DASH: run into somebody and they spill up to 3 of their coins for anyone to grab. Everybody keeps their haul, and most coins at the whistle wins!', descPlain: '20 seconds on the fountain park lawn, and coins everywhere. DRAG on your zone to run and grab them; a 💎 gem is worth 3, and every few seconds the fountain throws a SHOWER into the middle. TAP to DASH: run into somebody and they spill up to 3 of their coins for anyone to grab. Most coins at the whistle wins!' },
+    skyfall: { icon: '☄️', title: 'SKY FALL', desc: 'Lay the phone flat between you. Meteors are coming down on Boot Hill. A shadow grows where each one will land, with a red ring showing the blast: DRAG on your zone to run out of it before it fills. Some fall at random and some fall right where you are standing, and they come faster and faster until the METEOR STORM, when the rope closes in. A hit costs a heart; the second puts you out. Last one standing wins!' },
 };
 
 // ============================================================
@@ -296,6 +302,9 @@ export const MG_NET = {
     pancakes: 'parallel',     // across phones: a plate each, the same 40 s, the stack's height in mm
     shellgame: 'parallel',    // across phones: the same shuffles on each; a race (the fastest right answer, judged by the host) when every phone holds one player
     brainrot: 'local',
+    sweeper: 'local',
+    coinrush: 'local',
+    skyfall: 'local',
 };
 
 // The parallel games whose SCORE is also a coin haul.
@@ -418,6 +427,9 @@ export const MG_SHAPE = {
     pancakes: 'arena',
     shellgame: 'arena',
     brainrot: 'table',      // one tower, one claw, taken in turns
+    sweeper: 'arena',
+    coinrush: 'arena',
+    skyfall: 'arena',
 };
 
 // Modifiers laid over a shape: the seats do not have the same job (ASYM), or
@@ -485,6 +497,9 @@ export const MG_ORIENTATION_MAP = {
     pancakes: 'sideon',
     shellgame: 'faceoff',
     brainrot: 'upright',
+    sweeper: 'faceoff',
+    coinrush: 'faceoff',
+    skyfall: 'faceoff',
 };
 
 export const FALLBACK_TRIVIA = [
@@ -704,6 +719,11 @@ export const MG_PROFILE = {
     // name in the rotation, not another playfield, so it is live at 2-4 on a
     // phone. 'snapshot': the collapse is physics and cannot replay from taps.
     brainrot:    { genre: 'nerve',    control: 'thumb', wire: 'snapshot', seats: [2, 4], live: true },
+    // The fast trio (Dec 2026): one shared arena each, everybody in it at once,
+    // 20-30 s. Not roomy: the arena is shared and only the input is zoned.
+    sweeper:     { genre: 'nerve',    control: 'tap',   wire: 'snapshot', seats: [2, 4], live: true },
+    coinrush:    { genre: 'scramble', control: 'thumb', wire: 'snapshot', seats: [2, 4], live: true },
+    skyfall:     { genre: 'scramble', control: 'thumb', wire: 'snapshot', seats: [2, 4], live: true },
 };
 
 // The order the wire tiers come in, cheapest first. Used by the READINESS sort:
@@ -786,3 +806,11 @@ export function typesForSurface(surface) {
         return s.sharedTwo;
     });
 }
+
+// Online (one boat per phone) end screen: how far down the course each player
+// got, from the score they sent, 0..1, so the results board can draw the same
+// river map the race showed. Only games with a course map are listed.
+// speedboat: a finisher scores 1000+, anyone else round(progress * 1000).
+export const MG_COURSE = {
+    speedboat: s => (s >= 1000 ? 1 : Math.max(0, Math.min(1, s / 1000))),
+};
