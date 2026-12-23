@@ -13,6 +13,7 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 const ARENA_W      = 28;
 const ARENA_H      = 40;
@@ -186,7 +187,7 @@ function _build() {
         half.style.cssText = [
             'position:absolute;left:0;right:0;z-index:5;display:flex;',
             pid === 0 ? 'top:50%;bottom:0;' : 'top:0;bottom:50%;',
-            pid === 1 ? 'transform:rotate(180deg);' : '',
+            pid === 1 && !isScreen() ? 'transform:rotate(180deg);' : '',   // a TV: upright, the stick on the left for both
         ].join('');
 
         // Left half = joystick, right half = fire
