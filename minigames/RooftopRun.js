@@ -464,13 +464,13 @@ function _updateCam(dt) {
     const lead = Math.max(...xs), trail = Math.min(...xs);
     const sep = Math.min(lead - trail, _big ? 20 : 16);
     const tx = lead - sep / 2 + 2.2, ty = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_big ? 7.5 : _n > 2 ? 1.5 : 0);
+    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_big ? 8.5 : _n > 2 ? 1.5 : 0);
     const k = 1 - Math.exp(-dt * 5);
     _cam.x += (tx - _cam.x) * k; _cam.y += (ty - _cam.y) * (1 - Math.exp(-dt * 4)); _cam.d += (td - _cam.d) * (1 - Math.exp(-dt * 2));
 }
 // At three or four the lanes run deeper: look down on them more steeply so the
 // near runners don't hide the far ones.
-function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_big ? 10.5 : _n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + (_big ? 0.2 : 1.1), 0] }; }
+function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_big ? 10.5 : _n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + (_big ? -0.5 : 1.1), 0] }; }
 
 // ── HUD ──────────────────────────────────────────────────────────────────────
 function _buildZones() {
