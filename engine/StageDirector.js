@@ -161,6 +161,9 @@ export function createDirector(stage) {
                 const p = w.rig.root.getWorldPosition(new THREE.Vector3());
                 const H = w.rig.H;
                 const cu = closeUp ? closeUp(w, p) : null;
+                // A face-off game shoots a far-end winner from their own end, for the
+                // player sitting there. On a TV that picture is upside down: from the front.
+                if (cu && isScreen() && stage.hold === 'faceoff' && cu.pos[2] < p.z) cu.pos[2] = 2 * p.z - cu.pos[2];
                 const to = cu || { pos: [p.x * 0.8, p.y + 1.2 + H * 0.45, p.z + 4.4 + H * 1.4], look: [p.x, p.y + H * 0.45, p.z] };
                 // Face the lens, wherever it ended up.
                 const cam = new THREE.Vector3(...to.pos);

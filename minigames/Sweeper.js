@@ -16,22 +16,23 @@
 // can land and jump again, so the 40 s bell is only a net (survivors share it).
 //
 // LIVE (MG_PROFILE.live): two, three or four. Each seat stands on the rim of
-// the deck nearest its own zone.
+// the deck nearest its own zone. On a TV up to twelve, evenly round a bigger deck.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning (seconds and world units, R1) ────────────────────────────────────
-const DECK_R = 5.4;                 // the turntable
-const STAND_R = 3.9;                // where the figures stand
-const W = 12, D = 13;               // the frame the overhead camera holds
+const DECK_R0 = 5.4, STAND_R0 = 3.9;
+const ELBOW = 2.7;                  // rim each figure needs: past eight or so the deck grows to give it
+let DECK_R = DECK_R0;               // the turntable
+let STAND_R = STAND_R0;             // where the figures stand
+let W = 12, D = 13;               // the frame the overhead camera holds
 const ARM_TOP = 0.46;               // a figure whose feet are below this is hit
 const JUMP_V = 8.2, GRAV = 26;      // ≈0.63 s in the air, peak ≈1.3
 const LAND_LAG = 0.12;              // s after landing before the next jump
@@ -50,13 +51,16 @@ const PLACE = 'THE WORKS YARD · CRANE NO. 4';
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _bot = [], _arm = null, _armMeshes = [], _armMats = [];
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0;
+    STAND_R = bigRoom() ? Math.max(STAND_R0, _n * ELBOW / (Math.PI * 2)) : STAND_R0;
+    DECK_R = DECK_R0 + STAND_R - STAND_R0;
+    W = 12 + 2 * (DECK_R - DECK_R0); D = 13 + 2 * (DECK_R - DECK_R0);
     _arm = { a: 0, dir: 1, omega: OMEGA0, twin: false, flipAt: FLIP_FROM + _rand(FLIP_EVERY), warn: 0 };
     _bot = Array.from({ length: _n }, () => ({ lead: 0.3, planned: false, freeze: false }));
     registerMinigameCleanup(_destroy);                         // R3
@@ -66,8 +70,9 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#3a342e;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0x3a342e });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y', onDown: slot => _jump(slot) });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true, onDown: slot => _jump(slot) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -81,7 +86,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _dir.open({
         place: PLACE, title: 'SWEEPER', sub: 'JUMP THE ARM · LAST ONE STANDING',
         from: { pos: [7, 6, 9], look: [0, 0.5, 0] },
-        to: overheadCam(_stage, W, D, 6),
+        to: arenaCam(_stage, W, D, 6),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -91,7 +96,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _armMeshes = []; _armMats = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _armMeshes = []; _armMats = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 // R6: the one way out.
 function _finish(w) {
@@ -111,8 +116,9 @@ const _wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function _standAngle(slot) {
     const side = seatEdge(slot) === 'bottom' ? 1 : -1;
     if (_n <= 2) return side > 0 ? 0 : Math.PI;
-    const span = seatRing(_n)[slot].span;
-    const x = ((span[0] + span[1]) / 2 - 0.5) * 2;      // -1..1 across the screen
+    const { near, u } = place(slot);
+    if (bigRoom()) return near ? (u - 0.5) * Math.PI : Math.PI - (u - 0.5) * Math.PI;   // evenly round each half
+    const x = (u - 0.5) * 2;                            // -1..1 across the screen
     return Math.atan2(x * 0.9, side * 1.0);
 }
 
@@ -206,7 +212,8 @@ function _hit(f) {
     if (f.lives > 0) {
         f.daze = DAZE;
         f.anim?.play('hit');
-        _hud.say('CLIPPED!', `${seat(f.slot).name} · ${f.lives === 1 ? 'LAST HEART' : f.lives + ' HEARTS LEFT'}`, 800, _t, '#ffb020');
+        if (_tags.on) _tags.pop(f.slot, f.lives === 1 ? 'LAST HEART' : 'CLIPPED!', '#ffb020', _t);
+        else _hud.say('CLIPPED!', `${seat(f.slot).name} · ${f.lives === 1 ? 'LAST HEART' : f.lives + ' HEARTS LEFT'}`, 800, _t, '#ffb020');
         return;
     }
     // Thrown off the deck, outward.
@@ -214,7 +221,8 @@ function _hit(f) {
     f.fly = { vx: Math.sin(f.a) * 6.5, vz: Math.cos(f.a) * 6.5, vy: 5, t: 0 };
     f.anim?.play('fall');
     if (_stage?.gl) _fx.puff(new THREE.Vector3(f.x, 0.4, f.z), 0xd8d2c8, 7, 0.7, 1.2);
-    _hud.say('SWEPT!', `${seat(f.slot).name} IS OUT`, 1000, _t, '#ff3b30');
+    if (_tags.on) { _tags.pop(f.slot, 'OUT!', '#ff6b5e', _t, 1.4); _tags.hide(f.slot); _hud.out(f.slot); }
+    else _hud.say('SWEPT!', `${seat(f.slot).name} IS OUT`, 1000, _t, '#ff3b30');
     sfx('mg_lose');
 }
 
@@ -242,7 +250,8 @@ function _frame(dt) {
 
     if (_phase === 'play') {
         _clock += dt;
-        if (!_arm.hold) _arm.omega = Math.min(OMEGA_MAX, OMEGA0 + OMEGA_UP * _clock);
+        if (!_arm.hold) _arm.omega = Math.min(OMEGA_MAX, OMEGA0 + OMEGA_UP * _clock)
+            * (bigRoom() ? Math.min(1, _clock / 2) : 1);   // somebody always stands right by it with twelve: it gathers speed first
         if (!_arm.twin && _clock >= TWIN_AT) {
             _arm.twin = true;
             if (_armMeshes[1]) _armMeshes[1].visible = true;
@@ -289,6 +298,7 @@ function _frame(dt) {
         }
         if (!f.rig) return;
         f.rig.root.position.set(f.x, f.y, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, f.y + 2, f.z);
         if (f.out || _phase === 'over') return;
         f.anim.play(f.air ? 'jump' : f.daze > 0 ? 'hit' : 'ready');
     });
@@ -297,9 +307,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 6);
+        const c = arenaCam(_stage, W, D, 6);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -324,7 +335,7 @@ function _renderHud() {
         const f = _figs[slot];
         if (!f) continue;
         const hearts = f.out ? 'OUT' : '♥'.repeat(f.lives) + '♡'.repeat(LIVES - f.lives);
-        _hud.line(slot, `🌀 ${hearts} · ${left} STANDING · ${Math.floor(_clock)}s`);
+        _hud.line(slot, _tags.on ? `🌀 ${hearts}` : `🌀 ${hearts} · ${left} STANDING · ${Math.floor(_clock)}s`);
         if (_clock > 6) _hud.hint(slot, '');
     }
     const el = document.getElementById('mg-neutral');

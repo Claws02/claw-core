@@ -15,19 +15,20 @@
 // winner takes the flat reward on top. The arcade pays nothing.
 //
 // LIVE (MG_PROFILE.live): two, three or four, each starting at their own end.
+// On a TV up to twelve: a wider lawn, a second and third fountain, and coins to match.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, wideArena, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning (seconds and world units, R1) ────────────────────────────────────
-const W = 10, D = 16;               // the lawn
+const W0 = 10, D0 = 16;             // the lawn (up to four; a big room on a TV gets a wider one)
+let W = W0, D = D0;
 const MATCH_TIME = 20;
 const READY_TIME = 1.0;
 const SPEED = 5.2;                  // units/s at full drag
@@ -48,11 +49,15 @@ let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _coins = [], _bot = [], _coinGeo = null, _gemGeo = null, _coinMat = null, _gemMat = null;
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _nextPop = 0, _nextShower = 0;
+let _founts = [0], _many = 1, _tags = null;   // the fountains' x, the room in fours, the names
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
+    ({ W, D } = wideArena(W0, D0));
+    _many = bigRoom() ? _n / 4 : 1;
+    _founts = _n > 8 ? [-W / 3, 0, W / 3] : _n > 4 ? [-W / 4, W / 4] : [0];
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _nextPop = 0.2; _nextShower = SHOWER_EVERY;
     _coins = [];
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0 }));
@@ -63,8 +68,9 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#a9d4f2;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xa9d4f2 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y', onTap: slot => _dash(slot) });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true, onTap: slot => _dash(slot) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -78,7 +84,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         const keep = new THREE.Group();
         keep.add(new THREE.Mesh(_coinGeo, _coinMat), new THREE.Mesh(_gemGeo, _gemMat));
         keep.visible = false; _stage.add(keep);
-        _buildFountain();
+        _founts.forEach(_buildFountain);
     }
     _figs = Array.from({ length: _n }, (_, slot) => _buildFig(slot));
     for (let slot = 0; slot < _n; slot++) _hud.hint(slot, seat(slot).bot ? '' : 'DRAG TO RUN · TAP TO DASH');
@@ -86,7 +92,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _dir.open({
         place: PLACE, title: 'COIN RUSH', sub: 'GRAB THE COINS · SHOVE FOR MORE',
         from: { pos: [7, 6, 10], look: [0, 0.5, 0] },
-        to: overheadCam(_stage, W, D, 6),
+        to: arenaCam(_stage, W, D, 6),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -96,7 +102,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _coins = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _coins = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
     _coinGeo = _gemGeo = _coinMat = _gemMat = null;
 }
 // R6 + R6b: the one way out, with everybody's haul.
@@ -109,34 +115,35 @@ function _finish(w) {
     _onWin?.(w, payouts, score);
 }
 
-function _buildFountain() {
+function _buildFountain(x) {
     const stone = new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.8 });
     const rim = new THREE.Mesh(new THREE.TorusGeometry(FOUNTAIN_R, 0.16, 10, 32), stone);
-    rim.rotation.x = Math.PI / 2; rim.position.y = 0.32; rim.castShadow = true; _stage.add(rim);
+    rim.rotation.x = Math.PI / 2; rim.position.set(x, 0.32, 0); rim.castShadow = true; _stage.add(rim);
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN_R, FOUNTAIN_R + 0.08, 0.32, 32, 1, true), stone);
-    wall.position.y = 0.16; _stage.add(wall);
+    wall.position.set(x, 0.16, 0); _stage.add(wall);
     const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN_R - 0.05, 32),
         new THREE.MeshStandardMaterial({ color: 0x4fb3e8, emissive: 0x0b3a5a, roughness: 0.15, metalness: 0.2 }));
-    water.rotation.x = -Math.PI / 2; water.position.y = 0.26; _stage.add(water);
+    water.rotation.x = -Math.PI / 2; water.position.set(x, 0.26, 0); _stage.add(water);
     const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.9, 12), stone);
-    spout.position.y = 0.45; _stage.add(spout);
+    spout.position.set(x, 0.45, 0); _stage.add(spout);
     const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), stone);
-    bowl.rotation.x = Math.PI; bowl.position.y = 1.0; _stage.add(bowl);
+    bowl.rotation.x = Math.PI; bowl.position.set(x, 1.0, 0); _stage.add(bowl);
 }
 
-/** Keep a figure out of the basin. */
+/** The fountain nearest an x. */
+const _fount = x => _founts.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+/** Keep a figure out of the basins. */
 function _offFountain(f) {
-    const d = Math.hypot(f.x, f.z), min = FOUNTAIN_R + BODY;
+    const fx = _fount(f.x), dx = f.x - fx, d = Math.hypot(dx, f.z), min = FOUNTAIN_R + BODY;
     if (d >= min) return;
     if (d < 1e-4) { f.z = min; return; }
-    f.x *= min / d; f.z *= min / d;
+    f.x = fx + dx * (min / d); f.z *= min / d;
 }
 
 // ── Figures ──────────────────────────────────────────────────────────────────
 function _home(slot) {
-    const side = seatEdge(slot) === 'bottom' ? 1 : -1;
-    const x = _n > 2 ? (((s => (s[0] + s[1]) / 2)(seatRing(_n)[slot].span)) - 0.5) * (W - 3) : 0;
-    return { x, z: side * (D / 2 - 1.6), face: side > 0 ? Math.PI : 0 };
+    const at = place(slot), side = at.near ? 1 : -1;
+    return { x: (at.u - 0.5) * (W - 3), z: side * (D / 2 - 1.6), face: side > 0 ? Math.PI : 0 };
 }
 function _buildFig(slot) {
     const h = _home(slot);
@@ -158,7 +165,8 @@ const _clampZ = z => Math.max(-D / 2 + 0.6, Math.min(D / 2 - 0.6, z));
 
 /** A coin (or gem) at x, z; `from` makes it fly there first. */
 function _spawn(x, z, value = 1, from = null) {
-    if (Math.hypot(x, z) < FOUNTAIN_R + 0.45) { const a = Math.atan2(x, z) || Math.random() * 6.28; x = Math.sin(a) * (FOUNTAIN_R + 0.6); z = Math.cos(a) * (FOUNTAIN_R + 0.6); }
+    const fx = _fount(x);
+    if (Math.hypot(x - fx, z) < FOUNTAIN_R + 0.45) { const a = Math.atan2(x - fx, z) || Math.random() * 6.28; x = fx + Math.sin(a) * (FOUNTAIN_R + 0.6); z = Math.cos(a) * (FOUNTAIN_R + 0.6); }
     const c = { x: _clampX(x), z: _clampZ(z), value, air: from ? FLIGHT : 0, from, mesh: null, spin: Math.random() * 6 };
     if (_stage?.gl) {
         const m = new THREE.Mesh(value > 1 ? _gemGeo : _coinGeo, value > 1 ? _gemMat : _coinMat);
@@ -182,11 +190,13 @@ function _pop() {
 function _shower() {
     sfx('whistle');
     _hud.say('SHOWER!', '', 700, _t, '#facc15');
-    for (let k = 0; k < SHOWER_N; k++) {
-        const a = Math.random() * Math.PI * 2, r = 1.7 + Math.random() * 2.4;
-        _spawn(Math.sin(a) * r, Math.cos(a) * r * 1.3, Math.random() < GEM_CHANCE ? GEM_VALUE : 1, { x: 0, z: 0 });
-    }
-    if (_stage?.gl) _fx.puff(new THREE.Vector3(0, 1.2, 0), 0xbfe8ff, 6, 0.5, 1.6);
+    _founts.forEach(fx => {
+        for (let k = 0; k < SHOWER_N; k++) {
+            const a = Math.random() * Math.PI * 2, r = 1.7 + Math.random() * 2.4;
+            _spawn(fx + Math.sin(a) * r, Math.cos(a) * r * 1.3, Math.random() < GEM_CHANCE ? GEM_VALUE : 1, { x: fx, z: 0 });
+        }
+        if (_stage?.gl) _fx.puff(new THREE.Vector3(fx, 1.2, 0), 0xbfe8ff, 6, 0.5, 1.6);
+    });
 }
 function _take(i, f) {
     const c = _coins[i];
@@ -220,7 +230,8 @@ function _shove(a, b) {
     sfx(lose ? 'coin_loss' : 'slam'); haptic([40]);
     b.anim?.play('hit'); a.anim?.play('shove');
     if (_stage?.gl) _fx.burst(new THREE.Vector3(b.x, 0.8, b.z), 0xffffff, 0.35, 0.18);
-    if (lose && !seat(b.slot).bot) _hud.say('SHOVED!', `${seat(b.slot).name} DROPPED ${lose}`, 800, _t, '#ff8a3d');
+    if (_tags.on) _tags.pop(b.slot, lose ? `−${lose} 🪙` : 'SHOVED', '#ff8a3d', _t);
+    else if (lose && !seat(b.slot).bot) _hud.say('SHOVED!', `${seat(b.slot).name} DROPPED ${lose}`, 800, _t, '#ff8a3d');
 }
 
 // ── Bot (reads botSkill, noisy, beatable) ───────────────────────────────────
@@ -263,7 +274,7 @@ function _frame(dt) {
 
     if (_phase === 'play') {
         _clock += dt;
-        if (_clock >= _nextPop) { if (_coins.length < COINS_MAX) _pop(); _nextPop = _clock + POP_EVERY / Math.sqrt(_n / 2); }
+        if (_clock >= _nextPop) { if (_coins.length < COINS_MAX * _many) _pop(); _nextPop = _clock + POP_EVERY / (_many > 1 ? _many * Math.SQRT2 : Math.sqrt(_n / 2)); }
         if (_clock >= _nextShower && MATCH_TIME - _clock > 2) { _shower(); _nextShower = _clock + SHOWER_EVERY; }
         _figs.forEach(f => {
             f.cd = Math.max(0, f.cd - dt); f.cover = Math.max(0, f.cover - dt);
@@ -329,6 +340,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
+        _tags.at(f.slot, f.x, 2, f.z);
         if (_phase === 'over') return;
         f.anim.face(f.face, true);
         if (f.stun <= 0) f.anim.play(f.dash > 0 ? 'run' : f.moving ? 'walk' : 'ready', { rate: 3.4 });
@@ -338,9 +350,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 6);
+        const c = arenaCam(_stage, W, D, 6);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -352,11 +365,11 @@ function _renderHud() {
         const me = _figs[slot];
         if (!me) continue;
         const best = Math.max(..._figs.filter(f => f !== me).map(f => f.score));
-        _hud.line(slot, `🪙 ${me.score} · ${_n > 2 ? 'BEST' : 'THEM'} ${best} · ${left}s`);
+        _hud.line(slot, _tags.on ? `🪙 ${me.score} · ${left}s` : `🪙 ${me.score} · ${_n > 2 ? 'BEST' : 'THEM'} ${best} · ${left}s`);
         if (_clock > 6) _hud.hint(slot, '');
     }
     const el = document.getElementById('mg-neutral');
-    if (el && _phase === 'play') el.textContent = `${left}s · ` + _figs.map(f => `${seat(f.slot).name} ${f.score}`).join(' · ');
+    if (el && _phase === 'play') el.textContent = _tags.on ? `${left}s` : `${left}s · ` + _figs.map(f => `${seat(f.slot).name} ${f.score}`).join(' · ');
 }
 
 function _end() {

@@ -17,20 +17,21 @@
 //
 // LIVE (MG_PROFILE.live): two, three or four rollers in one yard. Anybody
 // else's wet paint is slippery; the most of the yard in your colour wins.
+// On a TV up to twelve, in a yard with as many more tiles and bombs.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
-const COLS = 10, ROWS = 18, TILE = 1;
-const W = COLS * TILE, D = ROWS * TILE;
+const COLS0 = 10, ROWS = 18, TILE = 1;   // up to four; a big room on a TV gets a wider yard
+let COLS = COLS0, W = COLS * TILE;
+const D = ROWS * TILE;
 const MATCH_TIME = 35;
 const READY_TIME = 1.2;
 const SPEED = 4.8, SLICK = 0.55;   // on the rival's paint
@@ -45,14 +46,16 @@ let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _owner = null, _tiles = null, _bombs = [], _bot = [];
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _nextBomb = 0;
-let _dirOwns = false;
+let _dirOwns = false, _many = 1, _tags = null;   // the room in fours, the names
 const _tmpColor = typeof THREE !== 'undefined' ? new THREE.Color() : null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _nextBomb = 3; _bombs = [];
+    _many = bigRoom() ? _n / 4 : 1;
+    COLS = Math.round(COLS0 * _many); W = COLS * TILE;
     _owner = new Int8Array(COLS * ROWS).fill(-1);
     _bot = Array.from({ length: _n }, () => ({ plan: 0, tx: 0, tz: 0 }));
     registerMinigameCleanup(_destroy);           // R3
@@ -62,8 +65,9 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#8a5a20;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0x8a5a20 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y' });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -78,7 +82,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'INDUSTRIAL ZONE · THE PAINT WORKS', title: 'TURF WAR',
         sub: _n > 2 ? `${_n} ROLLERS · PAINT THE MOST GROUND` : 'PAINT THE MOST GROUND',
         from: { pos: [6, 8, 16], look: [0, 0, 2] },
-        to: overheadCam(_stage, W, D, 8),
+        to: arenaCam(_stage, W, D, 8),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -88,7 +92,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _bombs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tiles = null;
+    _figs = []; _bombs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tiles = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore((rank || []).map(v => Math.round(v / (COLS * ROWS) * 100)), { fmt: v => v + '%', label: 'OF THE YARD PAINTED' }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -136,9 +140,8 @@ function _count() {
 function _buildFig(slot) {
     // At their own end, under their zone: the middle of each end at two, the
     // corners at four.
-    const near = seatEdge(slot) === 'bottom';
-    const span = _n > 2 ? seatRing(_n)[slot].span : [0, 1];
-    const f = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 1.5), face: near ? Math.PI : 0, vx: 0, vz: 0 };
+    const { near, u } = place(slot);
+    const f = { slot, x: (u - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 1.5), face: near ? Math.PI : 0, vx: 0, vz: 0 };
     if (_stage.gl) {
         const c = _stage.character(slot);
         c.rig.root.scale.setScalar(FIG_SCALE);
@@ -166,7 +169,7 @@ function _botMove(slot, dt) {
     if (b.plan <= 0) {
         b.plan = 0.75 - _botSkill * 0.45 + Math.random() * 0.2;
         let best = -Infinity;
-        for (let k = 0; k < 40; k++) {
+        for (let k = 0; k < 40 * _many; k++) {
             const i = Math.floor(Math.random() * _owner.length);
             const p = _tileXZ(i);
             const d = Math.hypot(p.x - f.x, p.z - f.z);
@@ -241,7 +244,7 @@ function _frame(dt) {
 
     if (_phase === 'play') {
         _clock += dt;
-        if (_clock >= _nextBomb && _bombs.length < BOMBS_MAX) { _spawnBomb(); _nextBomb = _clock + BOMB_EVERY; }
+        if (_clock >= _nextBomb && _bombs.length < BOMBS_MAX * _many) { _spawnBomb(); _nextBomb = _clock + BOMB_EVERY / _many; }
         if (MATCH_TIME - _clock < 5.05 && MATCH_TIME - _clock > 4.95) _hud.say('5 SECONDS!', '', 900, _t, '#facc15');
         _figs.forEach(f => {
             let mv;
@@ -297,6 +300,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
+        _tags.at(f.slot, f.x, 2.1, f.z);
         f.anim.face(f.face, true);
         f.anim.play(f.moving ? 'walk' : 'ready', { rate: 3.4 });
     });
@@ -305,10 +309,11 @@ function _frame(dt) {
     _dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!_dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 8);
+        const c = arenaCam(_stage, W, D, 8);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
-        _stage.camera.userData.look = [0, 0, 0];
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
+        _stage.camera.userData.look = c.look;
     }
     _renderHud();
 }
