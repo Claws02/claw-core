@@ -15,16 +15,17 @@
 //
 // LIVE (MG_PROFILE.live): two, three or four. Each end of the lawn takes the
 // seats at that end of the table, a lane each under their own zone.
+// On a TV up to twelve: the lawn lies on its side to fill the screen, half the
+// runners coming from the left and half from the right.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 9, D = 24;
@@ -39,6 +40,7 @@ const MATCH_TIME = 60;
 const READY_TIME = 1.2;
 const LANE_X = [0.9, -0.9];             // players' lanes at two (P1, P2)
 const LANES_W = 5.4;                    // the width the lanes spread over at three or four
+const LANE_BIG = 1.9;                   // lane to lane in a big room on a TV
 const FIG_SCALE = 1.15;
 
 // ── Module state ─────────────────────────────────────────────────────────────
@@ -46,12 +48,20 @@ let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _runners = [], _bot = [], _light = null, _lampMats = null, _glow = null, _cap = null;
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -1;
+// A big room on a TV: the course runs across the screen instead of up it. The
+// rules only know a lane (r.x) and how far there is to go (r.z); _at puts them
+// on the lawn, and _face turns a runner down its course.
+let _wide = false, _tags = null;
+const _at = (lane, z) => (_wide ? [z, lane] : [lane, z]);
+const _face = (side, home) => (_wide ? -side * Math.PI / 2 : side > 0 ? Math.PI : 0) + (home ? Math.PI : 0);
+const _size = () => (_wide ? [D, Math.ceil(_n / 2) * LANE_BIG + 1.4] : [W, D]);
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _winner = -1;
+    _wide = bigRoom();
     _light = { state: 'red', t: 0, dur: 99, fake: false };
     _bot = Array.from({ length: _n }, () => ({ react: 0, hold: false }));
     registerMinigameCleanup(_destroy);           // R3
@@ -61,21 +71,24 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#a9d4f2;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xa9d4f2 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y' });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
         _stage.camera.up.set(0, 0, -1);
-        _set = STAGE_SETS.ring(_stage, { w: W, d: D });
+        const [w, d] = _size();
+        _set = STAGE_SETS.ring(_stage, _wide ? { w, d, lanterns: false } : { w, d });
         _buildCourse();
     }
     // The seated players, and nobody else: each at their own end of the lawn,
     // in a lane under their own zone.
     _runners = Array.from({ length: _n }, (_, slot) => {
-        const side = seatEdge(slot) === 'bottom' ? 1 : -1;
-        const span = _n > 2 ? seatRing(_n)[slot].span : null;
-        return _buildRunner(slot, slot, span ? ((span[0] + span[1]) / 2 - 0.5) * LANES_W : LANE_X[slot], side);
+        const p = place(slot), side = p.near ? 1 : -1;
+        // Lying on its side: the first half of the seats on the left, a lane each from the top.
+        if (_wide) return _buildRunner(slot, slot, (p.i - (p.of - 1) / 2) * LANE_BIG, -side);
+        return _buildRunner(slot, slot, _n > 2 ? (p.u - 0.5) * LANES_W : LANE_X[slot], side);
     });
     _setLight('red', 99);
     for (let slot = 0; slot < _n; slot++) _hud.hint(slot, seat(slot).bot ? '' : 'HOLD TO RUN · FREEZE ON RED');
@@ -84,7 +97,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'CITY RING ROAD · THE FOUNTAIN PARK', title: 'RED LIGHT, GREEN LIGHT',
         sub: 'FIRST TO THE LIGHT',
         from: { pos: [8, 5, 9], look: [0, 2.5, 0] },
-        to: overheadCam(_stage, W, D, 5),
+        to: arenaCam(_stage, ..._size(), 5),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -94,18 +107,26 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _runners = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _lampMats = null; _glow = null; _cap = null;
+    _runners = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _lampMats = null; _glow = null; _cap = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_runners.map(r => r.home ? 0 : +Math.max(0, Math.abs(r.z) - FINISH).toFixed(1)), { lower: true, fmt: v => v === 0 ? 'HOME' : v.toFixed(1) + ' m', label: 'DISTANCE LEFT TO THE LINE' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── The course: lanes, lines and the light ───────────────────────────────────
 function _buildCourse() {
     const chalk = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-    const line = (z, w, h = 0.22) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), chalk); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.02, z); _stage.add(m); };
-    [1, -1].forEach(s => { line(s * START, W - 1); line(s * FINISH, W - 1, 0.35); });
+    // A chalk mark across (w) and along (h) the course, at a lane and a distance.
+    const mark = (lane, z, w, h) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(..._at(w, h)), chalk);
+        const [x, wz] = _at(lane, z);
+        m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, wz); _stage.add(m);
+    };
+    const across = _wide ? _size()[1] - 0.6 : W - 1;
+    [1, -1].forEach(s => { mark(0, s * START, across, 0.22); mark(0, s * FINISH, across, 0.35); });
     // Lane dashes.
     for (let z = FINISH + 0.8; z < START; z += 1.3) [1, -1].forEach(s => {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.6), chalk); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.02, s * z); _stage.add(m);
+        if (!_wide) return mark(0, s * z, 0.1, 0.6);
+        const lanes = Math.ceil(_n / 2);
+        for (let k = 1; k < lanes; k++) mark((k - lanes / 2) * LANE_BIG, s * z, 0.08, 0.6);
     });
     // The light: a pole, and a head facing each end. Lamps red (top), amber,
     // green (bottom) — position as well as colour says which is lit.
@@ -142,8 +163,9 @@ function _buildRunner(i, slot, x, side) {
     if (!_stage.gl) return r;
     const c = _stage.character(slot);
     c.rig.root.scale.setScalar(FIG_SCALE);
-    c.rig.root.position.set(r.x, 0, r.z);
-    c.anim.face(side > 0 ? Math.PI : 0, true);
+    const [wx, wz] = _at(r.x, r.z);
+    c.rig.root.position.set(wx, 0, wz);
+    c.anim.face(_face(side), true);
     Object.assign(r, { rig: c.rig, anim: c.anim });
     return r;
 }
@@ -192,8 +214,9 @@ function _wantsToRun(r, dt) {
 
 function _catch(r) {
     r.caught = 1; r.back = SENT_BACK; r.backFrom = r.z; r.v = 0;
-    if (r.human) { sfx('mg_lose'); haptic([60]); _hud.say('CAUGHT!', r.human ? `${seat(r.slot).name} · BACK TO THE START` : '', 1000, _t, '#ff3b30'); }
-    if (_stage?.gl) { _fx.burst(new THREE.Vector3(r.x, 1, r.z), 0xff3b30, 0.45, 0.2); r.anim?.play('hit'); }
+    if (_tags.on) { sfx('mg_lose'); haptic([60]); _tags.pop(r.slot, 'CAUGHT!', '#ff6b5e', _t, 1.2); }
+    else if (r.human) { sfx('mg_lose'); haptic([60]); _hud.say('CAUGHT!', r.human ? `${seat(r.slot).name} · BACK TO THE START` : '', 1000, _t, '#ff3b30'); }
+    if (_stage?.gl) { const [x, z] = _at(r.x, r.z); _fx.burst(new THREE.Vector3(x, 1, z), 0xff3b30, 0.45, 0.2); r.anim?.play('hit'); }
 }
 
 function _frame(dt) {
@@ -236,10 +259,12 @@ function _frame(dt) {
 
     _runners.forEach(r => {
         if (!r.rig) return;
-        r.rig.root.position.set(r.x, 0, r.z);
+        const [x, z] = _at(r.x, r.z);
+        r.rig.root.position.set(x, 0, z);
+        _tags.at(r.slot, x, 1.25, z);
         if (r.home || _phase === 'over') return;
-        if (r.back > 0) { r.anim.face(r.side > 0 ? 0 : Math.PI, true); r.anim.play('walk', { rate: 3 }); return; }
-        r.anim.face(r.side > 0 ? Math.PI : 0, true);
+        if (r.back > 0) { r.anim.face(_face(r.side, true), true); r.anim.play('walk', { rate: 3 }); return; }
+        r.anim.face(_face(r.side), true);
         r.anim.play(r.v > 0.2 ? 'run' : 'ready', { rate: 1 + r.v * 0.6 });
     });
     if (_glow) _glow.scale.setScalar(1 + (_light.state === 'amber' ? Math.sin(_t * 18) * 0.06 : 0));
@@ -248,9 +273,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 5);
+        const c = arenaCam(_stage, ..._size(), 5);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -269,7 +295,7 @@ function _renderHud() {
         if (!me) continue;
         // At three or four, the best of the rest stands in for "them".
         const them = _n === 2 ? pct(_runners[1 - slot]) : Math.max(..._runners.filter(r => r !== me).map(pct));
-        _hud.line(slot, _n > 2 ? `🚦 ${pct(me)}% · BEST ${them}%` : `🚦 YOU ${pct(me)}% · THEM ${them}%`);
+        _hud.line(slot, _tags.on ? `🚦 ${pct(me)}%` : _n > 2 ? `🚦 ${pct(me)}% · BEST ${them}%` : `🚦 YOU ${pct(me)}% · THEM ${them}%`);
         if (_clock > 6) _hud.hint(slot, '');
     }
     const el = document.getElementById('mg-neutral');

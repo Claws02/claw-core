@@ -14,21 +14,23 @@
 //
 // LIVE (MG_PROFILE.live): two, three or four on one pond. A round runs until
 // one is left dry; landing on a shared pad stomps everybody standing on it.
+// On a TV up to twelve, on a pond with as many more pads: three rounds, a point
+// for every player you outlast in each (Match.js, createTally).
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore, extendWatchdog } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
-import { createMatch } from './Match.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
+import { createMatch, createTally } from './Match.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
-const COLS = 5, ROWS = 8, GAP = 2.2;
-const W = (COLS - 1) * GAP + 2.4, D = (ROWS - 1) * GAP + 2.4;
+const COLS0 = 5, ROWS = 8, GAP = 2.2;     // up to four; a big room on a TV gets a wider pond
+let COLS = COLS0, W = (COLS - 1) * GAP + 2.4;
+const D = (ROWS - 1) * GAP + 2.4;
 const PAD_R = 0.85;
 const HOP_T = 0.34, HOP_RANGE = 3.2, AIM_CONE = 0.9;   // radians either side
 const DRAIN = 0.8, DRAIN_TWO = 1.8;                    // health / s
@@ -47,14 +49,17 @@ let _pads = [], _figs = [], _bot = [], _aimRings = [];
 let _n = 2, _round = 0, _score = [0, 0], _match = null;
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
 let _dirOwns = false;
-let _nextRise = 0;
+let _nextRise = 0, _big = false, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     // A round where everybody goes in doesn't use one up; level after three is sudden death.
-    _match = createMatch({ seats: _n, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'lilypad' });
+    _big = bigRoom();
+    _match = _big ? createTally({ seats: _n, rounds: MAX_ROUNDS, type: 'lilypad' })
+        : createMatch({ seats: _n, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'lilypad' });
+    COLS = _big ? Math.round(COLS0 * _n / 4) : COLS0; W = (COLS - 1) * GAP + 2.4;
     _round = 0; _score = new Array(_n).fill(0); _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0;
     _bot = Array.from({ length: _n }, () => ({ wait: 0 }));
     registerMinigameCleanup(_destroy);           // R3
@@ -64,8 +69,9 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#380f3f;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0x380f3f });
-    _hud = faceoffHud(_stage, { bg: 'rgba(30,10,40,.72)' });
-    _in = touch(_stage, { split: 'y', onRelease: (slot, r) => { if (r.moved) _hopAimed(slot); } });
+    _hud = faceoffHud(_stage, { bg: 'rgba(30,10,40,.72)', edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true, onRelease: (slot, r) => { if (r.moved) _hopAimed(slot); } });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -80,7 +86,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'FAE GLADE · MIDNIGHT', title: 'LILY PAD LEAP',
         sub: _n > 2 ? `${_n} ON THE POND · LAST ONE DRY` : 'LAST ONE DRY',
         from: { pos: [5, 7, 14], look: [0, 0, 2] },
-        to: overheadCam(_stage, W, D, 8),
+        to: arenaCam(_stage, W, D, 8),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -90,9 +96,9 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _pads = []; _figs = []; _aimRings = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _pads = []; _figs = []; _aimRings = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
-function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), _big ? { unit: 'points', one: 'point' } : { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── Pads ─────────────────────────────────────────────────────────────────────
 function _buildPads() {
@@ -105,7 +111,7 @@ function _buildPads() {
             const g = new THREE.Group();
             const leaf = new THREE.Mesh(new THREE.CylinderGeometry(PAD_R, PAD_R, 0.08, 24, 1, false, 0.35, Math.PI * 2 - 0.35),
                 new THREE.MeshStandardMaterial({ color: 0x3fa34d, roughness: 0.6, side: THREE.DoubleSide }));
-            leaf.receiveShadow = true; leaf.castShadow = true; g.add(leaf);
+            leaf.receiveShadow = true; leaf.castShadow = !_big; g.add(leaf);
             const vein = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 16),
                 new THREE.MeshBasicMaterial({ color: 0x9be38a, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
             vein.rotation.x = -Math.PI / 2; vein.position.y = 0.05; g.add(vein);
@@ -132,9 +138,8 @@ function _padColor(p) {
 // A seat's starting pad: on its own end's row, under its zone — the middle pad
 // of each end at two, as it shipped; the pads under the corners at four.
 function _home(slot) {
-    const row = seatEdge(slot) === 'bottom' ? ROWS - 1 : 0;
-    const span = _n > 2 ? seatRing(_n)[slot].span : [0, 1];
-    return row * COLS + Math.round(((span[0] + span[1]) / 2) * (COLS - 1));
+    const { near, u } = place(slot);
+    return (near ? ROWS - 1 : 0) * COLS + Math.round(u * (COLS - 1));
 }
 const _others = f => _figs.filter(o => o !== f);
 
@@ -163,8 +168,9 @@ function _resetRound() {
     _figs.forEach(f => {
         Object.assign(f, { pad: _home(f.slot), hop: null, out: false, y: 0 });
         _place(f);
-        if (f.rig) { f.rig.root.position.set(f.x, 0.08, f.z); f.rig.root.rotation.set(0, 0, 0); f.anim.play('ready', { restart: true }); f.anim.face(seatEdge(f.slot) === 'bottom' ? Math.PI : 0, true); }
+        if (f.rig) { f.rig.root.position.set(f.x, 0.08, f.z); f.rig.root.rotation.set(0, 0, 0); f.anim.play('ready', { restart: true }); f.anim.face(place(f.slot).near ? Math.PI : 0, true); }
     });
+    _figs.forEach(f => { f.outAt = Infinity; _hud.out(f.slot, false); });
     _clock = 0; _nextRise = RISE_AT;
 }
 
@@ -226,7 +232,8 @@ function _land(f) {
 
 function _splash(f) {
     if (f.out) return;
-    f.out = true; f.outT = 0;
+    f.out = true; f.outT = 0; f.outAt = _clock;
+    if (_tags.on) { _tags.pop(f.slot, 'SPLASH!', '#7fe6ff', _t, 1.2); _tags.hide(f.slot); _hud.out(f.slot); }
     f.anim?.play('hit', { restart: true });
     sfx('coin_loss'); haptic([80]);
     if (_stage?.gl) { _fx.puff(new THREE.Vector3(f.x, 0.2, f.z), 0x7fe6ff, 9, 0.8, 1.6); _fx.burst(new THREE.Vector3(f.x, 0.1, f.z), 0xbff4ff, 0.7, 0.3); }
@@ -262,14 +269,14 @@ function _botStep(slot, dt) {
 // ── The loop ─────────────────────────────────────────────────────────────────
 function _enter(phase) {
     _phase = phase; _phaseT = 0;
-    if (phase === 'ready') { const next = _match.begin(); _round = next.round; _resetRound(); _hud.say(next.label, 'LAST ONE DRY', READY_TIME * 1000, _t); }
+    if (phase === 'ready') { extendWatchdog(90000); const next = _match.begin(); _round = next.round; _resetRound(); _hud.say(next.label, 'LAST ONE DRY', READY_TIME * 1000, _t); }
     else if (phase === 'play') sfx('go');
     else if (phase === 'result') {
         // The one left dry takes the round; nobody dry is nobody's.
         const dry = _figs.filter(f => !f.out);
         const w = dry.length === 1 ? dry[0].slot : -1;
-        _score = _match.end(w).wins;
-        _hud.say(w < 0 ? (_n === 2 ? 'BOTH IN!' : 'ALL IN!') : `${seat(w).name} STAYS DRY`, _score.join(' – '), RESULT_TIME * 1000, _t);
+        _score = _match.end(_big ? _figs.map(f => f.outAt) : w).wins;
+        _hud.say(w < 0 ? (_n === 2 ? 'BOTH IN!' : 'ALL IN!') : `${seat(w).name} STAYS DRY`, _big ? (w < 0 ? '' : `${_n - 1} POINTS`) : _score.join(' – '), RESULT_TIME * 1000, _t);
         _figs.forEach(f => { if (!f.out) f.anim?.play('victory'); });
     }
 }
@@ -316,8 +323,8 @@ function _frame(dt) {
         // go on its own every RISE_EVERY seconds. Two bots hopping from pad to
         // pad lasted over a hundred seconds before this existed.
         if (_clock >= _nextRise) {
-            if (Math.abs(_clock - RISE_AT) < 0.05) _hud.say('THE POND RISES!', '', 1200, _t, '#7fe6ff');
-            _nextRise = _clock + RISE_EVERY;
+            if (_nextRise === RISE_AT) _hud.say('THE POND RISES!', '', 1200, _t, '#7fe6ff');
+            _nextRise = _clock + RISE_EVERY * COLS0 / COLS * (_big ? 0.7 : 1);   // a big pond is gone before the cap, so a round has a winner
             const live = _pads.filter(p => p.up && !p.going);
             if (live.length) live[Math.floor(Math.random() * live.length)].going = true;
         }
@@ -359,6 +366,7 @@ function _frame(dt) {
         if (!f.rig) return;
         const sink = f.out ? Math.min(1.8, f.outT * 2.2) : 0;
         f.rig.root.position.set(f.x, 0.08 + f.y - sink, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, 1.2 + f.y, f.z);
         if (f.hop) {
             const a = _pads[f.hop.from], b = _pads[f.hop.to];
             f.anim.face(Math.atan2(b.x - a.x, b.z - a.z), true);
@@ -375,10 +383,11 @@ function _frame(dt) {
     _dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!_dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 8);
+        const c = arenaCam(_stage, W, D, 8);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
-        _stage.camera.userData.look = [0, 0, 0];
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
+        _stage.camera.userData.look = c.look;
     }
     _renderHud();
 }
@@ -388,7 +397,7 @@ function _renderHud() {
     for (let slot = 0; slot < _n; slot++) {
         const f = _figs[slot];
         const hp = f && !f.out ? Math.round(Math.max(0, _pads[f.pad].hp) * 100) : 0;
-        _hud.line(slot, _n > 2 ? `🍃 ${_score[slot]} WON · PAD ${hp}%`
+        _hud.line(slot, _big ? `🍃 ${_score[slot]} PTS` : _n > 2 ? `🍃 ${_score[slot]} WON · PAD ${hp}%`
                                : `🍃 ROUND ${_round} · YOU ${_score[slot]} – ${_score[1 - slot]} THEM · PAD ${hp}%`);
         if (_round > 1) _hud.hint(slot, '');
     }

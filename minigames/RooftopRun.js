@@ -21,16 +21,18 @@
 // LIVE (MG_PROFILE.live): two, three or four side by side along one edge, a
 // lane each across the roofs, slot 0 the near one as at two. A slide trips
 // whoever is just in front, in any lane.
+// On a TV up to twelve, on deeper roofs: a slide reaches two lanes either side,
+// and it is three races, a point for every runner you beat in each.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
+import { registerMinigameCleanup, isBotSlot, slotCount, reportScore, extendWatchdog } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
-import { createMatch } from './Match.js';
+import { seat, maxSeats, bigRoom, sideHud, nameTags, touch, effects } from '../engine/StageKit.js';
+import { createMatch, createTally } from './Match.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const LEN        = 100;         // start line at 0, finish here
@@ -50,6 +52,7 @@ const WIN_ROUNDS = 2, MAX_ROUNDS = 3, READY_TIME = 1.3, RESULT_TIME = 2.0;
 const FIG_SCALE  = 0.82;
 const LANE       = [0.9, -0.9]; // z: P1 near the camera
 const LANE_GAP   = 1.1;         // lane to lane at three or four
+const LANE_BIG   = 0.8;         // and in a big room on a TV
 
 // ── Module state ─────────────────────────────────────────────────────────────
 let _done = false, _onWin = null, _botSkill = 0.55;
@@ -58,14 +61,16 @@ let _figs = [], _bot = [], _course = null, _hazards = [];
 let _n = 2, _round = 0, _score = [0, 0], _match = null;
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
 let _dirOwns = false, _cam = { x: 0, y: 0, d: 13 }, _zones = [];
-let _winner = -1;
+let _winner = -1, _big = false, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     // A dead heat doesn't use up a race; level after three is a sudden-death race.
-    _match = createMatch({ seats: _seats().length, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'rooftop' });
+    _big = bigRoom();
+    _match = _big ? createTally({ seats: _n, rounds: MAX_ROUNDS, type: 'rooftop' })
+        : createMatch({ seats: _seats().length, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'rooftop' });
     _round = 0; _score = _seats().map(() => 0); _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0;
     _bot = _seats().map(() => ({ hold: 0, slide: 0, seen: -1, err: 0, miss: false }));
     registerMinigameCleanup(_destroy);           // R3
@@ -76,15 +81,16 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'side', fov: 36, background: 0x150e1e });
     _hud = sideHud(_stage, { padWidth: 240 });
-    _in = touch(_stage, { split: 'x', stick: 50, tapPx: 10, onDown: _onDown,
+    _tags = nameTags(_stage, { back: 0.3 });
+    _in = touch(_stage, { split: 'x', stick: 50, tapPx: 10, tv: true, onDown: _onDown,
                           // A flick can start and end between two frames: catch it here.
                           onRelease: (slot, r) => { const s = _in.seat(slot); if (!s.zone && r.moved) _swipe(slot, r.dx, r.dy); } });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
-    if (_stage.gl) _set = STAGE_SETS.ba(_stage);
+    if (_stage.gl) _set = STAGE_SETS.ba(_stage, { deep: _big ? Math.max(0, (_n - 1) / 2 * LANE_BIG - 1.6) : 0 });
     _figs = _seats().map(_buildFig);
     _buildZones();
-    _seats().forEach(slot => _hud.hint(slot, seat(slot).bot ? '' : _n > 2 ? '▲ JUMP · ▼ SLIDE' : 'SWIPE ▲ JUMP (HOLD = HIGHER) · SWIPE ▼ SLIDE'));
+    _seats().forEach(slot => _hud.hint(slot, seat(slot).bot ? '' : _big ? 'SWIPE ▲ OR ▼' : _n > 2 ? '▲ JUMP · ▼ SLIDE' : 'SWIPE ▲ JUMP (HOLD = HIGHER) · SWIPE ▼ SLIDE'));
 
     _newCourse();
     _resetRound();
@@ -102,14 +108,14 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _zones = [];
+    _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _zones = []; _tags = null;
 }
-function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
+function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _n), _big ? { unit: 'points', one: 'point' } : { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w, null, rank); }
 
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
 // A lane each: at two the shipped pair, at three or four evenly spaced, slot 0
 // nearest the camera.
-const _lane = slot => (_n === 2 ? LANE[slot] : ((_n - 1) / 2 - slot) * LANE_GAP);
+const _lane = slot => (_n === 2 ? LANE[slot] : ((_n - 1) / 2 - slot) * (_big ? LANE_BIG : LANE_GAP));
 // The one runner out in front, or -1 if the front is shared within `tie`.
 function _leader(tie) {
     const best = Math.max(..._figs.map(f => f.x)), front = _figs.filter(f => best - f.x < tie);
@@ -285,16 +291,18 @@ function _botStep(slot, dt) {
 function _enter(phase) {
     _phase = phase; _phaseT = 0;
     if (phase === 'ready') {
+        extendWatchdog(90000);              // seven close races run past the manager's 90 s net
         const next = _match.begin();
         _round = next.round;
-        if (_round > 1) { _newCourse(); _seats().forEach(s => _hud.hint(s, '')); }
+        if (_round > 1) { _newCourse(); _seats().forEach(s => _hud.hint(s, _big ? `${_score[s]} PTS` : '')); }
         _resetRound();
         _hud.say(next.label.replace(/^ROUND/, 'RACE'), 'FIRST TO THE BANNER', READY_TIME * 1000, _t, '#ff7ac0');
     } else if (phase === 'play') { _hud.say('GO!', '', 600, _t, '#34f5a0'); sfx('go'); }
     else if (phase === 'result') {
         const w = _winner;
-        _score = _match.end(w).wins;
-        _hud.say(w < 0 ? 'DEAD HEAT' : `${seat(w).name} TAKES IT`, _seats().reverse().map(s => _score[s]).join(' – '), RESULT_TIME * 1000, _t, w >= 0 ? seat(w).css : '');
+        // A big room scores everybody, by how far they got (to a hair).
+        _score = _match.end(_big ? _figs.map(f => Math.round(f.x * 100)) : w).wins;
+        _hud.say(w < 0 ? 'DEAD HEAT' : `${seat(w).name} TAKES IT`, _big ? (w < 0 ? '' : `${_n - 1} POINTS`) : _seats().reverse().map(s => _score[s]).join(' – '), RESULT_TIME * 1000, _t, w >= 0 ? seat(w).css : '');
         sfx(w < 0 ? 'land_bad' : 'coin_gain');
         _figs.forEach(f => { if (f.anim) f.anim.play(f.slot === w ? 'victory' : 'defeat'); });
     }
@@ -393,13 +401,14 @@ function _frame(dt) {
         _figs.forEach(f => _step(f, dt));
         // Slide tackles.
         _figs.forEach(f => _figs.forEach(o => {
-            if (o === f) return;
+            if (o === f || (_big && Math.abs(o.slot - f.slot) > 2)) return;
             if (f.slide <= 0 || f.tackled || SLIDE_T - f.slide > 0.45 || o.fallT > 0 || o.done) return;
             const gap = o.x - f.x;
             if (gap > -0.15 && gap < 0.95 && Math.abs(o.y - f.y) < 0.6 && o.slide <= 0) {
                 f.tackled = true;
                 _stumble(o, TRIP_T, 'trip', f.slot);
-                _hud.say('TRIPPED!', `${seat(f.slot).name} TOOK ${seat(o.slot).name}'S LEGS`, 900, _t, seat(f.slot).css);
+                if (_big) _tags.pop(o.slot, 'TRIPPED!', seat(f.slot).css, _t);
+                else _hud.say('TRIPPED!', `${seat(f.slot).name} TOOK ${seat(o.slot).name}'S LEGS`, 900, _t, seat(f.slot).css);
             }
         }));
         const fin = _figs.filter(f => f.done);
@@ -420,6 +429,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, f.y, f.z);
+        _tags.at(f.slot, f.x, f.y + 1.2, f.z);
         if (_phase !== 'play') return;
         if (f.fallT > 0) return;
         const st = f.stumble > 0 ? f.anim.state : f.slide > 0 ? 'slide' : !f.ground ? 'jump' : 'run';
@@ -441,6 +451,7 @@ function _frame(dt) {
         const c = _playCam();
         _stage.camera.position.fromArray(c.pos);
         _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
         _stage.camera.userData.look = c.look;
     }
     _renderHud();
@@ -451,22 +462,22 @@ function _updateCam(dt) {
     if (!_figs.length) return;
     const xs = _figs.map(f => f.x), ys = _figs.map(f => f.groundY ?? 0);
     const lead = Math.max(...xs), trail = Math.min(...xs);
-    const sep = Math.min(lead - trail, 16);
+    const sep = Math.min(lead - trail, _big ? 20 : 16);
     const tx = lead - sep / 2 + 2.2, ty = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_n > 2 ? 1.5 : 0);
+    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_big ? 8.5 : _n > 2 ? 1.5 : 0);
     const k = 1 - Math.exp(-dt * 5);
     _cam.x += (tx - _cam.x) * k; _cam.y += (ty - _cam.y) * (1 - Math.exp(-dt * 4)); _cam.d += (td - _cam.d) * (1 - Math.exp(-dt * 2));
 }
 // At three or four the lanes run deeper: look down on them more steeply so the
 // near runners don't hide the far ones.
-function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + 1.1, 0] }; }
+function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_big ? 10.5 : _n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + (_big ? -0.5 : 1.1), 0] }; }
 
 // ── HUD ──────────────────────────────────────────────────────────────────────
 function _buildZones() {
     const root = _stage.hud;
     const many = _n > 2;
     _zones = _seats().map(slot => {
-        if (seat(slot).bot) return null;
+        if (seat(slot).bot || _big) return null;       // on a big room's TV the thumbs are on the phones
         const z = document.createElement('div');
         // Over the seat's own strip, slot 0 on the right.
         z.style.cssText = many ? `position:absolute;top:0;bottom:0;width:${100 / _n}%;left:${(_n - 1 - slot) * 100 / _n}%;pointer-events:none;`
@@ -486,10 +497,11 @@ function _renderHud() {
     const stars = n => '★'.repeat(n) + '☆'.repeat(Math.max(0, WIN_ROUNDS - n));
     const pct = f => Math.max(0, Math.min(1, f.x / _course.finish)) * 100;
     const dot = f => `<span style="position:absolute;top:-3px;left:calc(${pct(f)}% - 6px);width:12px;height:12px;border-radius:50%;background:${seat(f.slot).css};box-shadow:0 0 6px ${seat(f.slot).css}"></span>`;
-    const track = `<span style="position:relative;display:inline-block;width:150px;height:6px;border-radius:3px;background:rgba(255,255,255,.25)">` +
+    const track = `<span style="position:relative;display:inline-block;width:${_big ? 420 : 150}px;height:6px;border-radius:3px;background:rgba(255,255,255,.25)">` +
         `<span style="position:absolute;right:-2px;top:-5px;font-size:12px">🏁</span>${_figs.map(dot).join('')}</span>`;
     // Left to right as they sit, the highest slot on the left: races won.
-    if (_n > 2) _hud.bar(_seats().reverse().map(s => `<span style="color:${seat(s).css}">${stars(_score[s])}</span>`).join('') + track);
+    if (_big) _hud.bar(`<span>RACE ${_round} OF ${MAX_ROUNDS}</span>` + track);
+    else if (_n > 2) _hud.bar(_seats().reverse().map(s => `<span style="color:${seat(s).css}">${stars(_score[s])}</span>`).join('') + track);
     else _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name}</span><span>${stars(_score[1])}</span>` + track +
         `<span>${stars(_score[0])}</span><span style="color:${seat(0).css}">${seat(0).name}</span>`);
     _figs.forEach(f => _hud.lit(f.slot, f.slide > 0 || !f.ground, f.slide > 0 ? 'rgba(52,245,160,.3)' : 'rgba(255,122,192,.3)'));

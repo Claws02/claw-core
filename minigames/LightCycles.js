@@ -22,19 +22,28 @@
 // Best of 3 rounds. The arena shrinks each round so a stalemate can't run long,
 // and each round opens with a brief grace period so one twitch at the start is
 // never the whole match.
+//
+// On a TV up to twelve (a big room): a finer grid between two rows of score
+// strips, everybody in their own colour with their name by them, the walls
+// closing in for real once a round has run a while, and three rounds with a
+// point for every rider you outlast (Match.js, createTally).
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
-import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
-import { zonesFor } from '../config/MinigameLayout.js';
-import { createMatch } from './Match.js';
+import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore, extendWatchdog } from './MinigameManager.js';
+import { zonesFor, CHROME } from '../config/MinigameLayout.js';
+import { place, maxSeats, bigRoom, padScale, hidePill } from '../engine/StageKit.js';
+import { createMatch, createTally } from './Match.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const WIN_ROUNDS  = 2;      // best of 3
 const MAX_ROUNDS  = 3;
-const CELL        = 26;     // grid cell size in css px (trail thickness)
+const CELL0       = 26;     // grid cell size in css px (trail thickness)
+const BIG_ROWS    = 30;     // a big room's grid: this many rows on any TV
+let   CELL        = CELL0;
 const SPEED       = 5.4;    // cells per SECOND (R1)
+const CLOSE_AT    = 18, CLOSE_EVERY = 0.9;   // big room: s into a round, and s per cell, the walls close in
 const GRACE       = 0.9;    // s at round start where a crash is undone
 // No round clock. A round ends when somebody crashes, full stop — cutting it
 // off at 15 s and awarding it on floor area decided rounds that were still
@@ -74,6 +83,7 @@ let _mFrac = 0;              // this round's share, re-applied on resize
 let _flash = 0, _flashMsg = '';
 let _botCd = [];                  // one cooldown per bot
 let _sticks = [];
+let _big = false, _band = 0, _shut = 0, _tint = [];   // big room: the strips' height, cells closed in, colours
 const _cleanups = [];
 const _timers   = [];
 
@@ -82,6 +92,15 @@ const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
 const TRAIL       = ['#ff4d4d', '#4d9bff', '#4ade80', '#fbbf24'];
 const HEAD        = ['#ff8080', '#80bcff', '#86efac', '#fde68a'];
+
+// What a rider is drawn in: the table's own colours up to four, past that each
+// player's room colour (their phone is in it), the head paler.
+function _colours(i) {
+    if (!_big) return { text: SLOT_ACCENT[i], trail: TRAIL[i], head: HEAD[i] };
+    const c = state.players[seatFor(i)]?.color ?? 0xffffff;
+    const mix = k => '#' + [16, 8, 0].map(s => { const v = (c >> s) & 255; return Math.round(v + (255 - v) * k).toString(16).padStart(2, '0'); }).join('');
+    return { text: mix(0.15), trail: mix(0), head: mix(0.45) };
+}
 
 function _after(fn, ms) {
     const id = setTimeout(() => { _timers.splice(_timers.indexOf(id), 1); fn(); }, ms);
@@ -93,14 +112,18 @@ function _after(fn, ms) {
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _isBot = isBot; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _wins = new Array(_n).fill(0); _botCd = new Array(_n).fill(0);
     // A round where everybody crashes doesn't use one up; level after three is sudden death.
-    _match = createMatch({ seats: _n, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'lightcycles' });
+    _big = bigRoom(); _shut = 0;
+    _tint = Array.from({ length: _n }, (_, i) => _colours(i));
+    _match = _big ? createTally({ seats: _n, rounds: MAX_ROUNDS, type: 'lightcycles' })
+        : createMatch({ seats: _n, firstTo: WIN_ROUNDS, maxRounds: MAX_ROUNDS, type: 'lightcycles' });
     _round = 0; _last = 0; _between = false;
     _mFrac = 0; _mx = 0; _my = 0;
     _flash = 0; _flashMsg = ''; _sticks = [];
     registerMinigameCleanup(_destroy);   // R3
+    if (_big) _cleanups.push(hidePill());
     _build();
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (_done) return;
@@ -150,7 +173,7 @@ function _buildSticks() {
     const h = _overlay.clientHeight || window.innerHeight;
     const zones = zonesFor(_n, w, h);
     for (let pid = 0; pid < _n; pid++) {
-        const color = SLOT_ACCENT[pid] || '#ffffff';
+        const color = _tint[pid].text;
         const zr = zones[pid].rect;
         const far = zones[pid].rot === 180;
 
@@ -176,6 +199,7 @@ function _buildSticks() {
             'transition:transform .05s;',
         ].join('');
         base.appendChild(knob);
+        if (_big) base.style.display = 'none';       // twelve sticks over the arena, and the thumbs are on the phones
         zone.appendChild(base);
         _overlay.appendChild(zone);
         _sticks[pid] = { base, knob, zone, origin: null, pointerId: null };
@@ -209,7 +233,8 @@ function _buildSticks() {
             st.base.style.top  = cy + 'px';
             st.base.style.opacity = '1';
             st.pointerId = e.pointerId;
-            st.origin = { x: r.left + cx, y: r.top + cy };
+            // (On a big room's TV the zone is small: the stick is wherever the thumb is, edges included.)
+            st.origin = _big ? { x: e.clientX, y: e.clientY } : { x: r.left + cx, y: r.top + cy };
         };
         const onMove = e => {
             const st = _sticks[pid];
@@ -223,7 +248,7 @@ function _buildSticks() {
                 `translate(calc(-50% + ${(dx * cl / JOY_R * kOff).toFixed(1)}px), ` +
                 `calc(-50% + ${(dy * cl / JOY_R * kOff).toFixed(1)}px))`;
             // Dead zone, so resting a thumb doesn't steer.
-            if (dist < JOY_R * 0.42) return;
+            if (dist < JOY_R * 0.42 * padScale(false, _W, _H)) return;
             // The push direction IS the travel direction, for both players.
             //
             // P2's input used to be inverted on both axes on the reasoning that
@@ -237,6 +262,8 @@ function _buildSticks() {
                 ? (dx > 0 ? 1 : 3)         // right : left
                 : (dy > 0 ? 2 : 0);        // down  : up
             _steer(pid, dir);
+            // Past the turn the stick follows the thumb, so the next one is a short push too.
+            if (_big) st.origin = { x: e.clientX, y: e.clientY };
         };
         const onUp = e => {
             const st = _sticks[pid];
@@ -278,8 +305,10 @@ function _resize() {
     _canvas.width  = Math.round(_W * _dpr);
     _canvas.height = Math.round(_H * _dpr);
     _ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
+    _band = _big ? CHROME.EDGE_RESERVE - 8 : 0;
+    CELL = _big ? Math.max(8, Math.floor((_H - _band * 2) / BIG_ROWS)) : CELL0;
     _cols = Math.max(9, Math.floor(_W / CELL));
-    _rows = Math.max(15, Math.floor(_H / CELL));
+    _rows = Math.max(15, Math.floor((_H - _band * 2) / CELL));
     _ox = Math.round((_W - _cols * CELL) / 2);
     _oy = Math.round((_H - _rows * CELL) / 2);
     if (!_grid || _grid.length !== _cols * _rows) _grid = new Int8Array(_cols * _rows);
@@ -291,13 +320,15 @@ function _resize() {
 // than the same number of cells. Any non-zero share is worth at least one cell:
 // a shrink nobody can see is not a shrink.
 function _applyMargin() {
-    _mx = _mFrac > 0 ? Math.max(1, Math.round(_cols * _mFrac)) : 0;
-    _my = _mFrac > 0 ? Math.max(1, Math.round(_rows * _mFrac)) : 0;
+    _mx = (_mFrac > 0 ? Math.max(1, Math.round(_cols * _mFrac)) : 0) + _shut;
+    _my = (_mFrac > 0 ? Math.max(1, Math.round(_rows * _mFrac)) : 0) + _shut;
 }
 
 // ── Rounds ──────────────────────────────────────────────────────────────────
 function _startRound() {
     if (_done) return;
+    if (_big) extendWatchdog(90000);
+    _shut = 0;
     const next = _match.begin();
     _round = next.round;
     _between = false;
@@ -325,12 +356,19 @@ function _startRound() {
         () => ({ cx: lo(_mx + 2),                  cy: loR(Math.floor(_rows * 0.32)), dir: 1 }),  // left, right
         () => ({ cx: hi(_cols - 3 - _mx),          cy: hiR(Math.ceil(_rows * 0.68)),  dir: 3 }),  // right, left
     ];
-    _cycles = Array.from({ length: _n }, (_, i) => ({ ...STARTS[i](), alive: true }));
+    // A big room: half along the bottom heading up, half along the top heading
+    // down, the two rows out of step so nobody is head-on with anybody.
+    const line = i => {
+        const p = place(i), inner = _cols - 2 * _mx;
+        const cx = _mx + Math.min(inner - 1, Math.floor((p.i + (p.near ? 0.25 : 0.75)) / p.of * inner));
+        return p.near ? { cx, cy: _rows - 3 - _my, dir: 0 } : { cx, cy: _my + 2, dir: 2 };
+    };
+    _cycles = Array.from({ length: _n }, (_, i) => ({ ...(_big ? line(i) : STARTS[i]()), alive: true, outAt: Infinity }));
     _cycles.forEach((c, i) => _set(c.cx, c.cy, i + 1));
     _flash = 0.9; _flashMsg = next.label;
     sfx('go');
     const neu = document.getElementById('mg-neutral');
-    if (neu) neu.textContent = `ROUND ${_round}   ${_wins.join(' · ')}`;
+    if (neu) neu.textContent = _big ? next.label : `ROUND ${_round}   ${_wins.join(' · ')}`;
 }
 
 function _idx(x, y) { return y * _cols + x; }
@@ -353,8 +391,32 @@ function _tick(now) {
         _graceT = Math.max(0, _graceT - dt);
         for (let pid = 0; pid < _n; pid++) if (isBotSlot(pid)) _botThink(pid, dt);
         _step(dt);
+        if (_big && !_between) _closeIn();
     }
     _draw();
+}
+
+// A big room's round has to end: ten people are watching the last two. Past
+// CLOSE_AT the walls come in a cell at a time, and take anyone they reach.
+function _closeIn() {
+    const want = Math.max(0, Math.floor((_roundT - CLOSE_AT) / CLOSE_EVERY) + 1);
+    if (want <= _shut) return;
+    if (!_shut) { _flash = 1.2; _flashMsg = 'THE WALLS ARE CLOSING IN'; sfx('bell'); }
+    _shut = want;
+    _applyMargin();
+    _crash(_cycles.reduce((a, c, i) => (c.alive && _get(c.cx, c.cy) === -1 ? a.concat(i) : a), []));
+}
+
+// These riders are out. True once that ends the round: LAST ONE RIDING. At two
+// seats a crash ends it because it leaves exactly one alive; above two it
+// usually doesn't, and the survivors carry on over the wreck's trail.
+function _crash(dead) {
+    if (!dead.length) return false;
+    dead.forEach(i => { _cycles[i].alive = false; _cycles[i].outAt = _roundT; });
+    const alive = _cycles.reduce((a, c, i) => (c.alive ? a.concat(i) : a), []);
+    if (alive.length <= 1) { _endRound(alive.length ? alive[0] : -1); return true; }
+    sfx('land_bad');
+    return false;
 }
 
 // Movement is on a grid but the clock is real: accumulate fractional cells and
@@ -390,14 +452,7 @@ function _step(dt) {
                 sfx('land_bad');
                 return;
             }
-            dead.forEach(i => { _cycles[i].alive = false; });
-            // LAST ONE RIDING. At two seats a crash ended the round because it
-            // left exactly one alive; above two it usually does not, and the
-            // survivors carry on over the wreck's trail.
-            const alive = _cycles.reduce((a, c, i) => (c.alive ? a.concat(i) : a), []);
-            if (alive.length === 1) { _endRound(alive[0]); return; }
-            if (alive.length === 0) { _endRound(-1); return; }
-            sfx('land_bad');
+            if (_crash(dead)) return;
         }
         for (let i = 0; i < _n; i++) {
             const c = _cycles[i], n = next[i];
@@ -411,7 +466,7 @@ function _step(dt) {
 function _endRound(winnerId, why) {
     if (_between || _done) return;
     _between = true;
-    const res = _match.end(winnerId);
+    const res = _match.end(_big ? _cycles.map(c => c.outAt) : winnerId);
     _wins = res.wins;
     _flash = 1.4;
     // Both dying on the same tick isn't always a head-on — most often it's two
@@ -420,7 +475,7 @@ function _endRound(winnerId, why) {
               : `${_nameOf(winnerId)} TAKES ROUND ${_round}${why ? ' — ' + why : ''}`;
     sfx(winnerId < 0 ? 'land_bad' : 'coin_gain'); haptic('heavy');
     const neu = document.getElementById('mg-neutral');
-    if (neu) neu.textContent = `${_wins.join(' · ')}   —   BEST OF ${MAX_ROUNDS}`;
+    if (neu) neu.textContent = _big ? _flashMsg : `${_wins.join(' · ')}   —   BEST OF ${MAX_ROUNDS}`;
 
     if (res.over) { _after(() => _finish(res.winner), GAP); return; }
     _after(_startRound, GAP);
@@ -551,7 +606,7 @@ function _draw() {
         for (let x = 0; x < _cols; x++) {
             const v = _grid[_idx(x, y)];
             if (!v) continue;
-            ctx.fillStyle = TRAIL[v - 1] || '#ffffff';
+            ctx.fillStyle = _tint[v - 1]?.trail || '#ffffff';
             ctx.globalAlpha = 0.85;
             ctx.fillRect(_ox + x * CELL + 1, _oy + y * CELL + 1, CELL - 2, CELL - 2);
             ctx.globalAlpha = 1;
@@ -562,7 +617,7 @@ function _draw() {
     for (let i = 0; i < _n; i++) {
         const c = _cycles[i];
         if (!c) continue;
-        const color = HEAD[i] || '#ffffff';
+        const color = _tint[i].head;
         const x = _ox + c.cx * CELL, y = _oy + c.cy * CELL;
         ctx.fillStyle = c.alive ? color : '#5d6478';
         ctx.fillRect(x, y, CELL, CELL);
@@ -581,6 +636,8 @@ function _draw() {
         ctx.fillRect(_ox, _oy, _cols * CELL, _rows * CELL);
         ctx.globalAlpha = 1;
     }
+
+    if (_big) { _drawBig(ctx, w, h); return; }
 
     // Per-player HUD, each upright at its own control zone. The zone is where
     // that player is sitting, so their tally goes there rather than at a screen
@@ -622,6 +679,39 @@ function _draw() {
     }
 }
 
+// A big room's words: a strip per player in two rows, top and bottom, clear of
+// the arena; a name by every rider; the round's banner once, in the middle.
+function _drawBig(ctx, w, h) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 13px "Nunito", system-ui, sans-serif';
+    _cycles.forEach((c, i) => {
+        if (!c.alive) return;
+        const x = _ox + (c.cx + 0.5) * CELL, y = _oy + c.cy * CELL - 10 + (c.dir === 0 ? CELL + 20 : 0);
+        const name = _nameOf(i).slice(0, 9), tw = ctx.measureText(name).width + 8;
+        ctx.fillStyle = 'rgba(5,7,15,.7)'; ctx.fillRect(x - tw / 2, y - 8, tw, 16);
+        ctx.fillStyle = _tint[i].text; ctx.fillText(name, x, y + 0.5);
+    });
+    ctx.font = '900 17px "Bebas Neue", sans-serif';
+    for (let i = 0; i < _n; i++) {
+        const p = place(i), sw = w / p.of, x = p.i * sw + 4, y = p.near ? h - _band + 4 : 4, bh = _band - 8;
+        const out = _cycles[i] && !_cycles[i].alive;
+        ctx.globalAlpha = out ? 0.45 : 1;
+        ctx.fillStyle = 'rgba(14,18,34,.95)'; ctx.fillRect(x, y, sw - 8, bh);
+        ctx.strokeStyle = _tint[i].text; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, sw - 10, bh - 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${_nameOf(i).slice(0, 9)}  ${_wins[i]} PTS${out ? '  ✖' : ''}`, x + sw / 2 - 4, y + bh / 2 + 1, sw - 16);
+        ctx.globalAlpha = 1;
+    }
+    if (_flash > 0 && _flashMsg) {
+        ctx.globalAlpha = Math.min(1, _flash);
+        ctx.font = '900 44px "Bebas Neue", sans-serif';
+        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(5,7,15,.85)';
+        ctx.strokeText(_flashMsg, w / 2, h * 0.42);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(_flashMsg, w / 2, h * 0.42);
+        ctx.globalAlpha = 1;
+    }
+}
+
 // ── End (R6) ────────────────────────────────────────────────────────────────
 
 function _nameOf(pid) {
@@ -631,14 +721,18 @@ function _nameOf(pid) {
 
 function _finish(winnerId) {
     if (_done) return;
+    if (_big && _ctx) {                  // the last picture says who won: the pill is hidden
+        _flash = 1; _flashMsg = winnerId < 0 ? 'DRAW!' : `${_nameOf(winnerId)} WINS!`;
+        _draw();
+    }
     _done = true;
     state.mgActive = false;
     const neu = document.getElementById('mg-neutral');
     if (neu) neu.textContent = winnerId < 0
-        ? `DRAW — ${_wins.join('–')}`
-        : `${_nameOf(winnerId)} WINS ${_wins.join('–')}!`;
+        ? (_big ? 'DRAW' : `DRAW — ${_wins.join('–')}`)
+        : (_big ? `${_nameOf(winnerId)} WINS!` : `${_nameOf(winnerId)} WINS ${_wins.join('–')}!`);
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win'); haptic('heavy');
-    reportScore(_wins.slice(0, _n), { unit: 'rounds', one: 'round' });
+    reportScore(_wins.slice(0, _n), _big ? { unit: 'points', one: 'point' } : { unit: 'rounds', one: 'round' });
     _after(() => { _destroy(); _onWin(winnerId, null, _wins.slice(0, _n)); }, 1400);
 }
 
@@ -652,4 +746,10 @@ function _destroy() {
     if (_overlay) { _overlay.remove(); _overlay = null; }
     _grid = null; _cycles = []; _seen.clear(); _sticks = []; _zones = [];
     _last = 0; _acc = 0; _W = 0; _H = 0;
+}
+
+// ── Probe hook (it never runs in play) ──────────────────────────────────────
+export function _debugState() {
+    return { phase: _between ? 'result' : _cycles.length ? 'play' : 'intro', n: _n, round: _round, cols: _cols, rows: _rows, cell: CELL, shut: _shut,
+             pos: _cycles.map(c => [c.cx, c.cy]), dir: _cycles.map(c => c.dir), alive: _cycles.map(c => c.alive), wins: _wins.slice() };
 }

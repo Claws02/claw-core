@@ -18,19 +18,21 @@
 // net (survivors share it).
 //
 // LIVE (MG_PROFILE.live): two, three or four, each starting at their own end.
+// On a TV up to twelve: a wider pad with as many more rocks, and a storm that
+// slackens as players go out, so the last few face what four always have.
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
-import { seatRing } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, wideArena, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning (seconds and world units, R1) ────────────────────────────────────
-const W = 10, D = 15;               // the pad
+const W0 = 10, D0 = 15;             // the pad (up to four; a big room on a TV gets a wider one)
+let W = W0, D = D0;
 const SPEED = 5.0;
 const BODY = 0.4;
 const EVERY = [0.8, 0.28];          // s between rocks: at the start → at STORM
@@ -52,12 +54,15 @@ let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _rocks = [], _bot = [], _shadowGeo = null, _ringGeo = null, _rockGeo = null, _rockMat = null;
 let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _nextRock = 0, _stormSaid = false, _shrink = 1, _rope = null, _dirt = null;
+let _many = 1, _shrinkX = 1, _boomAt = -1, _tags = null;   // the room in fours, the pad's width share, the names
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
-    _n = Math.max(2, Math.min(4, slotCount()));
+    _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _nextRock = 0.6; _stormSaid = false; _shrink = 1; _rope = null; _dirt = null;
+    ({ W, D } = wideArena(W0, D0));
+    _many = bigRoom() ? _n / 4 : 1; _shrinkX = 1; _boomAt = -1;
     _rocks = [];
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0, seen: new Set() }));
     registerMinigameCleanup(_destroy);                         // R3
@@ -67,13 +72,14 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#c9a978;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xc9a978 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y' });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
         _stage.camera.up.set(0, 0, -1);
-        _set = STAGE_SETS.bad(_stage);
+        _set = STAGE_SETS.bad(_stage, bigRoom() ? { w: W, d: D } : {});
         _buildPad();
     }
     _figs = Array.from({ length: _n }, (_, slot) => _buildFig(slot));
@@ -82,7 +88,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _dir.open({
         place: PLACE, title: 'SKY FALL', sub: 'DODGE THE METEORS · LAST ONE STANDING',
         from: { pos: [7, 7, 11], look: [0, 1.5, 0] },
-        to: overheadCam(_stage, W, D, 6),
+        to: arenaCam(_stage, W, D, 6),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -92,7 +98,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _rocks = []; _rope = null; _dirt = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _rocks = []; _rope = null; _dirt = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
     _shadowGeo = _ringGeo = _rockGeo = _rockMat = null;
 }
 function _finish(w) {
@@ -106,7 +112,7 @@ function _finish(w) {
 }
 
 const _lerp = ([a, b], u) => a + (b - a) * Math.min(1, Math.max(0, u));
-const _clampX = x => Math.max(-W / 2 * _shrink + BODY, Math.min(W / 2 * _shrink - BODY, x));
+const _clampX = x => Math.max(-W / 2 * _shrinkX + BODY, Math.min(W / 2 * _shrinkX - BODY, x));
 const _clampZ = z => Math.max(-D / 2 * _shrink + BODY, Math.min(D / 2 * _shrink - BODY, z));
 
 // ── The pad ──────────────────────────────────────────────────────────────────
@@ -149,9 +155,8 @@ function _buildPad() {
 }
 
 function _home(slot) {
-    const side = seatEdge(slot) === 'bottom' ? 1 : -1;
-    const x = _n > 2 ? ((s => (s[0] + s[1]) / 2)(seatRing(_n)[slot].span) - 0.5) * (W - 3) : 0;
-    return { x, z: side * (D / 2 - 1.8), face: side > 0 ? Math.PI : 0 };
+    const at = place(slot), side = at.near ? 1 : -1;
+    return { x: (at.u - 0.5) * (W - 3), z: side * (D / 2 - 1.8), face: side > 0 ? Math.PI : 0 };
 }
 function _buildFig(slot) {
     const h = _home(slot);
@@ -194,7 +199,7 @@ function _remove(i) {
     _rocks.splice(i, 1);
 }
 function _land(r) {
-    sfx('boom'); haptic([25]);
+    if (_many === 1 || _t - _boomAt > 0.09) { sfx('boom'); haptic([25]); _boomAt = _t; }   // a big room's storm: not twenty booms a second
     if (_stage?.gl) {
         _fx.puff(new THREE.Vector3(r.x, 0.3, r.z), 0xc9a978, 7, r.R * 0.6, 1.4);
         _fx.burst(new THREE.Vector3(r.x, 0.3, r.z), 0xff7a2f, r.R * 0.5, 0.25);
@@ -210,26 +215,30 @@ function _hit(f) {
         f.cover = COVER;
         f.anim?.play('hit');
         sfx('slam');
-        _hud.say('HIT!', `${seat(f.slot).name} · LAST HEART`, 800, _t, '#ffb020');
+        if (_tags.on) _tags.pop(f.slot, 'LAST HEART', '#ffb020', _t);
+        else _hud.say('HIT!', `${seat(f.slot).name} · LAST HEART`, 800, _t, '#ffb020');
         return;
     }
     f.out = true; f.outAt = _clock;
     f.anim?.play('fall');
     sfx('mg_lose');
-    _hud.say('FLATTENED!', `${seat(f.slot).name} IS OUT`, 1000, _t, '#ff3b30');
+    if (_tags.on) { _tags.pop(f.slot, 'OUT!', '#ff6b5e', _t, 1.4); _tags.hide(f.slot); _hud.out(f.slot); }
+    else _hud.say('FLATTENED!', `${seat(f.slot).name} IS OUT`, 1000, _t, '#ff3b30');
 }
 
 function _schedule() {
     if (_clock < _nextRock) return;
     const storm = _clock >= STORM;
-    const gap = storm ? STORM_EVERY : _lerp(EVERY, _clock / RAMP);
+    const alive = _figs.filter(f => !f.out);
+    // A bigger room: as many rocks for the ground there is, then (the storm aims
+    // every one) for the players still on it.
+    const gap = storm ? STORM_EVERY / Math.max(1, _many > 1 ? alive.length / 4 : 1) : _lerp(EVERY, _clock / RAMP) / _many;
     _nextRock = _clock + gap * (0.8 + Math.random() * 0.4);
     if (storm && !_stormSaid) { _stormSaid = true; _hud.say('METEOR STORM!', 'THE ROPE IS CLOSING IN', 1200, _t, '#ff5a1f'); sfx('bell'); }
-    const alive = _figs.filter(f => !f.out);
     if (alive.length && (storm || Math.random() < AIMED)) {
         const f = alive[Math.floor(Math.random() * alive.length)];
         _drop(f.x + (Math.random() - 0.5) * 0.8, f.z + (Math.random() - 0.5) * 0.8);
-    } else _drop((Math.random() - 0.5) * W * _shrink, (Math.random() - 0.5) * D * _shrink);
+    } else _drop((Math.random() - 0.5) * W * _shrinkX, (Math.random() - 0.5) * D * _shrink);
 }
 
 // ── Bot: notices a shadow late when easy, runs to the safest nearby spot ────
@@ -243,7 +252,7 @@ function _danger(x, z, b) {
         if (gap < 0.6) d += (0.6 - gap) * (2.5 - Math.min(2, left));
     });
     // The rope is a trap: keep off the edge.
-    d += Math.max(0, 1 - (W / 2 * _shrink - Math.abs(x))) * 0.6 + Math.max(0, 1 - (D / 2 * _shrink - Math.abs(z))) * 0.6;
+    d += Math.max(0, 1 - (W / 2 * _shrinkX - Math.abs(x))) * 0.6 + Math.max(0, 1 - (D / 2 * _shrink - Math.abs(z))) * 0.6;
     return d;
 }
 function _botMove(f, dt) {
@@ -284,6 +293,9 @@ function _frame(dt) {
         _clock += dt;
         if (_clock > STORM) {
             _shrink = Math.max(SHRINK_TO, 1 - (1 - SHRINK_TO) * (_clock - STORM) / (SHRINK_BY - STORM));
+            // However wide it began, the pad ends the size it does for four.
+            const toX = SHRINK_TO * W0 / W;
+            _shrinkX = Math.max(toX, 1 - (1 - toX) * (_clock - STORM) / (SHRINK_BY - STORM));
             _figs.forEach(f => { f.x = _clampX(f.x); f.z = _clampZ(f.z); });
         }
         _schedule();
@@ -322,8 +334,8 @@ function _frame(dt) {
     }
 
     // Mirror onto the scene.
-    if (_rope) _rope.scale.set(_shrink, 1, _shrink);
-    if (_dirt) _dirt.scale.set(_shrink, _shrink, 1);
+    if (_rope) _rope.scale.set(_shrinkX, 1, _shrink);
+    if (_dirt) _dirt.scale.set(_shrinkX, _shrink, 1);
     _rocks.forEach(r => {
         if (!r.meshes) return;
         const u = Math.min(1, r.t / r.warn);
@@ -341,6 +353,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, 1.25, f.z);
         if (f.out || _phase === 'over') return;
         f.anim.face(f.face, true);
         f.anim.play(f.cover > COVER - 0.4 ? 'hit' : f.moving ? 'run' : 'ready', { rate: 1.4 });
@@ -350,9 +363,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 6);
+        const c = arenaCam(_stage, W, D, 6);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -370,7 +384,7 @@ function _renderHud() {
         const f = _figs[slot];
         if (!f) continue;
         const hearts = f.out ? 'OUT' : '♥'.repeat(f.lives) + '♡'.repeat(LIVES - f.lives);
-        _hud.line(slot, `☄️ ${hearts} · ${left} STANDING · ${Math.floor(_clock)}s`);
+        _hud.line(slot, _tags.on ? `☄️ ${hearts}` : `☄️ ${hearts} · ${left} STANDING · ${Math.floor(_clock)}s`);
         if (_clock > 6) _hud.hint(slot, '');
     }
     const el = document.getElementById('mg-neutral');

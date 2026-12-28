@@ -356,7 +356,9 @@ export function buildPerditionStreet(stage) {
 // hill behind the wash, between the two forts, so every shot in a siege is
 // fired over Boot Hill. The forts themselves are the game's (they are physics
 // bodies); the set is the ground they stand on and everything around it.
-export function buildBootHill(stage) {
+export function buildBootHill(stage, { w = 0, d = 0 } = {}) {
+    // A game that ropes off a pad wider than the clearing (a big room on a TV) keeps the props off it.
+    const clear = (x, z) => Math.abs(x) > w / 2 + 1.2 || Math.abs(z) > d / 2 + 1.2;
     const B = DISTRICT_BIOMES.bad;
     const scene = stage.scene;
     scene.background = new THREE.Color(_hex(B.bgBot));
@@ -366,7 +368,7 @@ export function buildBootHill(stage) {
     // Noon: the sun nearly overhead, short hard shadows.
     stage.light({
         sun: 0xfff6e0, sunI: 1.2, sky: 0xcfe3f5, ground: 0x8a6a42, hemiI: 0.55,
-        rim: 0xffe2b0, rimI: 0.3, dir: [5, 22, 9], span: 17,
+        rim: 0xffe2b0, rimI: 0.3, dir: [5, 22, 9], span: Math.max(17, w / 2 + 3),
     });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), _mat(0xb59c70, 1));
@@ -405,9 +407,11 @@ export function buildBootHill(stage) {
         scene.add(r);
     });
     [[-21, -6, 0.1], [22, -8, 0.15], [-27, 2, 0.2], [17, -14, 0.05], [-15, -12, 0.12]].forEach(([x, z, r], i) => {
+        if (!clear(x, z)) return;
         const c = PROP_KIT.badlands(r, 60 + i); c.position.set(x, 0, z); scene.add(c);
     });
     [[-5.5, 4.5, 0.35], [6.5, -3, 0.5], [-16, 5, 0.55]].forEach(([x, z, r], i) => {
+        if (!clear(x, z)) return;
         const c = PROP_KIT.badlands(r, 80 + i); c.position.set(x, 0, z); scene.add(c);
     });
 
@@ -995,7 +999,7 @@ export function buildWorksYard(stage, { w, d }) {
     scene.background = new THREE.Color(_hex(B.bgBot));
     scene.fog = null;
     stage.light({ sun: 0xffd2a0, sunI: 1.25, sky: 0xffc890, ground: 0x4a3a2a, hemiI: 0.75,
-                  rim: 0xffb070, rimI: 0.3, dir: [6, 18, 5], span: 14 });
+                  rim: 0xffb070, rimI: 0.3, dir: [6, 18, 5], span: Math.max(14, w / 2 + 3) });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), _mat(0x6a6259, 0.95));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; scene.add(ground);
     // A hazard-striped kerb round the paint floor.
@@ -1045,11 +1049,12 @@ export function buildFaePond(stage, { w, d }) {
     scene.add(new THREE.HemisphereLight(0xc9a2ff, 0x1a0a24, 0.9));
     const moon = new THREE.DirectionalLight(0xe6d6ff, 0.8);
     moon.position.set(6, 20, 4); moon.castShadow = true;
-    const sc = moon.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14;
+    const sp = Math.max(14, w / 2 + 3);
+    const sc = moon.shadow.camera; sc.left = -sp; sc.right = sp; sc.top = sp; sc.bottom = -sp;
     moon.shadow.mapSize.set(1024, 1024);
     scene.add(moon);
     const bank = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), _mat(0x2a1838, 0.95));
-    bank.rotation.x = -Math.PI / 2; bank.position.y = -0.05; scene.add(bank);
+    bank.rotation.x = -Math.PI / 2; bank.position.y = -0.12; scene.add(bank);   // under the water's deepest ripple: it showed through in patches
     // The water: a rounded pool of glowing teal, with slow ripples.
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w + 2, d + 2, 24, 36),
         new THREE.MeshStandardMaterial({ color: 0x1b6f84, emissive: 0x0d3a52, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.2 }));
@@ -1105,15 +1110,17 @@ export function buildRingPark(stage, { w = 12, d = 18, lanterns = true } = {}) {
     scene.background = new THREE.Color(_hex(B.bgBot));
     scene.fog = null;
     stage.light({ sun: 0xfff3dd, sunI: 1.2, sky: 0xbfe0f5, ground: 0x3f6a38, hemiI: 0.8,
-                  rim: 0xffffff, rimI: 0.2, dir: [5, 18, 6], span: 14 });
+                  rim: 0xffffff, rimI: 0.2, dir: [5, 18, 6], span: Math.max(14, w / 2 + 3) });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), _mat(0x8a929c, 0.95));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = true; scene.add(ground);
     const R = Math.min(w, d) / 2 + 1.2;
+    // A lawn wider than it is deep (a big room on a TV): big enough to have the whole arena on it.
+    const wide = w > d ? 1.4 : 1, kx = w > d ? (w / 2 + 1.2) / R * wide : 1;
     const path = new THREE.Mesh(new THREE.CircleGeometry(R + 1.3, 48), _mat(0xd6cbb5, 0.9));
-    path.rotation.x = -Math.PI / 2; path.position.y = -0.02; path.scale.set(1, (d / 2 + 2) / (R + 1.3), 1);
+    path.rotation.x = -Math.PI / 2; path.position.y = -0.02; path.scale.set(kx, (d / 2 + 2) / (R + 1.3) * wide, 1);
     path.receiveShadow = true; scene.add(path);
     const lawn = new THREE.Mesh(new THREE.CircleGeometry(R, 48), _mat(0x5fae4a, 0.95));
-    lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.01; lawn.scale.set(1, (d / 2 + 0.6) / R, 1);
+    lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.01; lawn.scale.set(kx, (d / 2 + 0.6) / R * wide, 1);
     lawn.receiveShadow = true; scene.add(lawn);
 
     // Trees and benches round the path, clear of the lawn.
@@ -1196,7 +1203,8 @@ export function buildRingPark(stage, { w = 12, d = 18, lanterns = true } = {}) {
 // skyline slide past slower than the roofs do, and a moon that hardly moves.
 // The camera travels, so the set is told where it is: update(dt, t, camX)
 // walks the key light and the parallax layers along with it.
-export function buildRooftops(stage) {
+export function buildRooftops(stage, { deep = 0 } = {}) {
+    // `deep`: extra half-depth of the roofs, for more than four lanes.
     const B = DISTRICT_BIOMES.ba;
     const scene = stage.scene;
     scene.background = new THREE.Color(_hex(B.bgBot));
@@ -1275,20 +1283,20 @@ export function buildRooftops(stage) {
         let wn = 0;
         C.roofs.forEach((r, i) => {
             const w = r.x1 - r.x0;
-            const block = new THREE.Mesh(new THREE.BoxGeometry(w, r.y + 26, 7), i % 2 ? brick : brick2);
+            const block = new THREE.Mesh(new THREE.BoxGeometry(w, r.y + 26, 7 + deep * 2), i % 2 ? brick : brick2);
             block.position.set((r.x0 + r.x1) / 2, (r.y - 26) / 2, 0);
             block.receiveShadow = true; group.add(block);
-            const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, 7.1), tar);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, 7.1 + deep * 2), tar);
             top.position.set(block.position.x, r.y - 0.05, 0); top.receiveShadow = true; group.add(top);
             // A lip on the far edge only; the near one would hide feet.
             const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.5, 0.3), brick);
-            lip.position.set(block.position.x, r.y + 0.2, -3.4); group.add(lip);
+            lip.position.set(block.position.x, r.y + 0.2, -3.4 - deep); group.add(lip);
             // Lit windows on the face the camera sees.
             for (let k = 0; k < 40 && wn < winsMax; k++) {
                 if (_rand(i * 57 + k) > 0.5) continue;
                 const col = Math.floor(_rand(k * 3 + i) * Math.max(1, Math.floor(w / 1.6)));
                 const row = 1 + Math.floor(_rand(k * 7 + i * 2) * 6);
-                m4.makeTranslation(r.x0 + 0.9 + col * 1.6, r.y - row * 1.6, 3.52);
+                m4.makeTranslation(r.x0 + 0.9 + col * 1.6, r.y - row * 1.6, 3.52 + deep);
                 wins.setMatrixAt(wn++, m4);
             }
             // Dressing along the back, clear of both lanes: tanks, crates, aerials.
@@ -1317,7 +1325,7 @@ export function buildRooftops(stage) {
                     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3355 }));
                     tip.position.y = 3.55; d.add(tip);
                 }
-                d.position.set(dx, r.y, -2.6);
+                d.position.set(dx, r.y, -2.6 - deep);
                 group.add(d);
             }
             // A big sign on the building's face, under the roof line.
@@ -1326,7 +1334,7 @@ export function buildRooftops(stage) {
                 const css = '#' + col.toString(16).padStart(6, '0');
                 const sg = textPlane(word, { w: 3.6, h: 1.1, bg: '#140a18', fg: css, border: css });
                 sg.material.emissive = new THREE.Color(0xffffff); sg.material.emissiveMap = sg.material.map; sg.material.emissiveIntensity = 0.9;
-                sg.position.set(r.x0 + w * 0.5, r.y - 2.2, 3.56);
+                sg.position.set(r.x0 + w * 0.5, r.y - 2.2, 3.56 + deep);
                 group.add(sg);
             }
         });
@@ -1335,18 +1343,18 @@ export function buildRooftops(stage) {
         C.obstacles.forEach((o, i) => {
             if (o.kind === 'vent') {
                 const g = new THREE.Group();
-                const box = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, 3.6), metal);
+                const box = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, 3.6 + deep * 2), metal);
                 box.position.y = o.h / 2; box.castShadow = true; box.receiveShadow = true; g.add(box);
                 const fan = new THREE.Mesh(new THREE.CylinderGeometry(o.h * 0.32, o.h * 0.32, 0.05, 14), _mat(0x2a2d33, 0.6, 0.5));
-                fan.rotation.x = Math.PI / 2; fan.position.set(0, o.h / 2, 1.82); g.add(fan);
-                const stripe = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.02, 0.08, 3.62), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                fan.rotation.x = Math.PI / 2; fan.position.set(0, o.h / 2, 1.82 + deep); g.add(fan);
+                const stripe = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.02, 0.08, 3.62 + deep * 2), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
                 stripe.position.y = o.h - 0.1; g.add(stripe);
                 // What to do about it, on a little board off the far end.
                 const tag = textPlane('▲ JUMP ▲', { w: 1.8, h: 0.58, bg: '#1a1406', fg: '#facc15', border: '#facc15' });
                 tag.material.emissive = new THREE.Color(0xffffff); tag.material.emissiveMap = tag.material.map; tag.material.emissiveIntensity = 1;
-                tag.position.set(0, o.h + 0.65, -2.1); g.add(tag);
+                tag.position.set(0, o.h + 0.65, -2.1 - deep); g.add(tag);
                 const stem = new THREE.Mesh(new THREE.BoxGeometry(0.08, o.h + 0.4, 0.08), metal);
-                stem.position.set(0, (o.h + 0.4) / 2, -2.1); g.add(stem);
+                stem.position.set(0, (o.h + 0.4) / 2, -2.1 - deep); g.add(stem);
                 g.position.set(o.x, o.y, 0);
                 group.add(g);
                 steam.push({ at: new THREE.Vector3(o.x, o.y + o.h, 0), ph: _rand(i) * 3 });
@@ -1361,21 +1369,21 @@ export function buildRooftops(stage) {
                 const hgt = topY - bot, mid = bot + hgt / 2;
                 // The hazard is the bar across both lanes: a lit slab with a
                 // bright tube along its underside, the edge a runner meets.
-                const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, hgt, 4.2), _mat(0x1c0f22, 0.6, 0, { emissive: col, emissiveIntensity: 0.25 }));
+                const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, hgt, 4.2 + deep * 2), _mat(0x1c0f22, 0.6, 0, { emissive: col, emissiveIntensity: 0.25 }));
                 slab.position.y = mid; g.add(slab);
-                const tube = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 4.3), new THREE.MeshBasicMaterial({ color: col }));
+                const tube = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 4.3 + deep * 2), new THREE.MeshBasicMaterial({ color: col }));
                 tube.position.y = bot; g.add(tube);
                 const tube2 = tube.clone(); tube2.position.y = topY; g.add(tube2);
                 // Its name, facing the camera, standing up off the FAR end —
                 // on the near end it hid the near runner going under it.
                 const board = textPlane(WORDS[(i * 3) % WORDS.length], { w: 1.9, h: 0.7, bg: '#140a18', fg: css, border: css });
                 board.material.emissive = new THREE.Color(0xffffff); board.material.emissiveMap = board.material.map; board.material.emissiveIntensity = 1;
-                board.position.set(0, topY + 0.45, -2.1); g.add(board);
+                board.position.set(0, topY + 0.45, -2.1 - deep); g.add(board);
                 // What to do about it, hung under the bar's far end.
                 const tag = textPlane('▼ SLIDE ▼', { w: 1.8, h: 0.58, bg: '#061a1a', fg: '#22d3ee', border: '#22d3ee' });
                 tag.material.emissive = new THREE.Color(0xffffff); tag.material.emissiveMap = tag.material.map; tag.material.emissiveIntensity = 1;
-                tag.position.set(0, bot - 0.42, -2.25); g.add(tag);
-                [-2.2, 2.2].forEach(z => {
+                tag.position.set(0, bot - 0.42, -2.25 - deep); g.add(tag);
+                [-2.2 - deep, 2.2 + deep].forEach(z => {
                     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, topY + 0.3, 0.14), metal);
                     post.position.set(0, (topY + 0.3) / 2, z); g.add(post);
                 });
@@ -1390,16 +1398,16 @@ export function buildRooftops(stage) {
         const g2 = cv.getContext('2d');
         for (let y = 0; y < 16; y++) for (let x = 0; x < 4; x++) { g2.fillStyle = (x + y) % 2 ? '#111' : '#f5f5f5'; g2.fillRect(x * 16, y * 16, 16, 16); }
         const tex = new THREE.CanvasTexture(cv);
-        const strip = new THREE.Mesh(new THREE.PlaneGeometry(1, 7), new THREE.MeshBasicMaterial({ map: tex }));
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry(1, 7 + deep * 2), new THREE.MeshBasicMaterial({ map: tex }));
         strip.rotation.x = -Math.PI / 2; strip.position.set(fin, fr.y + 0.02, 0); group.add(strip);
         const banner = textPlane('FINISH', { w: 4.6, h: 1.1, bg: '#140a18', fg: '#34f5a0', border: '#ff2d78' });
         banner.material.emissive = new THREE.Color(0xffffff); banner.material.emissiveMap = banner.material.map; banner.material.emissiveIntensity = 1;
-        banner.position.set(fin, fr.y + 4.4, -2.5); group.add(banner);
-        [-3.2, 1.8].forEach(z => {
+        banner.position.set(fin, fr.y + 4.4, -2.5 - deep); group.add(banner);
+        [-3.2 - deep, 1.8 + deep].forEach(z => {
             const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.6, 0.16), metal);
             post.position.set(fin, fr.y + 2.3, z); group.add(post);
         });
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 5.2), new THREE.MeshBasicMaterial({ color: 0xff2d78 }));
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 5.2 + deep * 2), new THREE.MeshBasicMaterial({ color: 0xff2d78 }));
         bar.position.set(fin, fr.y + 3.7, -0.7); group.add(bar);
 
         group.traverse(o => { if (o.isMesh && !o.material?.isMeshBasicMaterial) o.castShadow = o.castShadow || false; });

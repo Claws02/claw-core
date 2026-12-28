@@ -127,3 +127,53 @@ export function createMatch(o) {
     try { if (typeof window !== 'undefined') window.__mgMatch = log; } catch (e) {}
     return m;
 }
+
+/**
+ * The same thing for a big room (more than four): a fixed number of rounds, and
+ * everybody scores in each. With twelve in, "first to two wins" mostly means
+ * three different winners, nine players on nothing and a sudden death. Here a
+ * seat scores one point for every player it outlasts, so coming third counts.
+ *
+ *   const m = createTally({ seats: 12, rounds: 3 });
+ *   m.begin();         // → { round: 1, label: 'ROUND 1 OF 3' }
+ *   m.end(values);     // one number per seat, more is better (how long it lasted, how far it got)
+ *
+ * Level on points at the end: whoever did better in the last round, and only if
+ * that is level too, a draw (-1). begin(), end(), wins, over, winner and round
+ * read as createMatch's do; wins are points.
+ */
+export function createTally({ seats, rounds = 3, type = '' }) {
+    const wins = new Array(seats).fill(0);
+    const log = { type, seats, tally: true, rounds: [], winner: undefined };
+    let round = 0, over = false, winner;
+    const state = () => ({ round, wins: wins.slice(), over, winner });
+    const m = {
+        seats, maxRounds: rounds,
+        get round() { return round; },
+        get wins() { return wins.slice(); },
+        get over() { return over; },
+        get winner() { return winner; },
+        begin() {
+            round++;
+            return { ...state(), round, label: round >= rounds ? 'FINAL ROUND' : `ROUND ${round} OF ${rounds}` };
+        },
+        end(values) {
+            if (over) return state();
+            const got = values.map(v => values.filter(o => o < v).length);
+            got.forEach((p, i) => { wins[i] += p; });
+            log.rounds.push({ round, got, wins: wins.slice() });
+            if (round >= rounds) {
+                over = true;
+                const best = Math.max(...wins);
+                let top = wins.reduce((a, w, i) => (w === best ? a.concat(i) : a), []);
+                const last = Math.max(...top.map(i => got[i]));
+                top = top.filter(i => got[i] === last);
+                winner = log.winner = top.length === 1 ? top[0] : -1;
+            }
+            return state();
+        },
+        log,
+    };
+    try { if (typeof window !== 'undefined') window.__mgMatch = log; } catch (e) {}
+    return m;
+}

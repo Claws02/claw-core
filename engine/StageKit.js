@@ -21,11 +21,22 @@
 //   effects(stage)             bursts, puffs and debris that clean themselves up
 //   overheadCam(stage, w, d)   the near-overhead, tilted-across-the-long-axis
 //                              framing of the face-off 3D games (Vault Heist)
+//
+// A TV with more than four players ("a big room", bigRoom()) has its own set:
+//   place(slot)                which side a seat starts on and how far along it
+//   wideArena(w, d)            the arena widened with the room, to fill a TV
+//   arenaCam(stage, w, d)      overheadCam, or on a big room's TV a shot from
+//                              the front that fits the wide arena between the strips
+//   nameTags(stage)            each player's name over their figure, and small
+//                              pops there instead of a big message per hit
+//   faceoffHud(.., { edges })  the score strips in two rows, top and bottom
+//   touch(.., { tv })          a stick sized for the small zone a phone's pad
+//                              maps to when twelve share the screen
 // ============================================================
 
 import { state } from '../../AppHost.js';
 import { isBotSlot, seatFor, slotCount } from '../minigames/MinigameManager.js';
-import { zonesFor, seatRing, innerBox, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
+import { zonesFor, seatRing, innerBox, isScreen, MAX_SCREEN_SEATS, CHROME } from '../config/MinigameLayout.js';
 import * as Solo from '../minigames/SoloArena.js';
 
 // How many seats the round has: 2 unless the manager has seated more. At two,
@@ -85,8 +96,47 @@ export function seatRow(slot) {
     return { depth: me.edge === 'top' ? idx : ys.length - 1 - idx, rows: ys.length };
 }
 
+/**
+ * The manager's status pill sits bottom centre, where a big room's strips are,
+ * and says nothing they don't. Out of the way until the returned function runs.
+ */
+export function hidePill() {
+    const el = document.getElementById('mg-neutral');
+    if (!el || !bigRoom()) return () => {};
+    el.style.visibility = 'hidden';
+    return () => { el.style.visibility = ''; };
+}
+
 /** The most seats a game built for the ring takes: four on a phone, twelve on a TV. */
 export const maxSeats = () => (isScreen() ? MAX_SCREEN_SEATS : 4);
+
+/** More than four on a TV: the arena goes wide and the names go on the figures. */
+export const bigRoom = () => isScreen() && _seatN() > 4;
+
+/**
+ * Where a seat starts: `near` (its side of the arena: the camera's, or a
+ * phone's bottom end) and `u`, 0-1 along that side. Up to four it is the seat's
+ * own edge and the middle of its span, as ever. In a big room the first half of
+ * the seats line the near side and the rest the far one, in the order of their
+ * score strips (faceoffHud's edges), so each player starts by their own strip.
+ */
+export function place(slot) {
+    const n = _seatN();
+    if (bigRoom()) {
+        const m = Math.ceil(n / 2), near = slot < m, i = near ? slot : slot - m;
+        return { near, i, of: near ? m : n - m, u: (i + 0.5) / (near ? m : n - m) };
+    }
+    const [a, b] = seatSpan(slot);
+    return { near: seatEdge(slot) === 'bottom', i: 0, of: 1, u: (a + b) / 2 };
+}
+
+/**
+ * An arena built w × d for up to four, for this room: past four on a TV it gets
+ * wider with the count (a quarter of w each), so everybody keeps the ground they
+ * had at four and the figures stay as big on the screen. 12 on a 10 × 16 lawn
+ * play on 30 × 16, which is a TV's own shape.
+ */
+export const wideArena = (w, d) => (bigRoom() ? { W: w * _seatN() / 4, D: d } : { W: w, D: d });
 
 export function seat(slot) {
     const p = state.players[seatFor(slot)] || {};
@@ -106,10 +156,10 @@ function _pop(el, on) {
 }
 
 /** A strip at each player's end and a message drawn for both. */
-export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)' } = {}) {
+export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)', edges = false } = {}) {
     // Played alone for a score, one strip and one message across the whole screen.
     const solo = Solo.isSolo();
-    if (!solo && (_seatN() > 2 || isScreen())) return _ringHud(stage, bg);
+    if (!solo && (_seatN() > 2 || isScreen())) return _ringHud(stage, bg, edges && bigRoom());
     const root = stage.hud;
     root.classList.add('bfont');
     const halves = (solo ? [0] : [0, 1]).map(slot => {
@@ -146,6 +196,7 @@ export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)' } = {}) {
             });
             clearAt = ms ? now + ms / 1000 : 0;
         },
+        out() {},
         tick(now) { if (clearAt && now > clearAt) { clearAt = 0; this.say(''); } },
     };
 }
@@ -153,9 +204,12 @@ export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)' } = {}) {
 /**
  * faceoffHud at three or four seats: a strip in each seat's own zone, at its
  * outer edge and turned with it, and the big message still drawn twice, back
- * to back, once for each end of the table.
+ * to back, once for each end of the table. With `edges` (a big room on a TV) the
+ * strips stand in two rows along the top and bottom instead, clear of the arena,
+ * each opening with its player's name.
  */
-function _ringHud(stage, bg) {
+function _ringHud(stage, bg, edges = false) {
+    if (edges) stage.own(hidePill());
     const root = stage.hud;
     root.classList.add('bfont');
     const n = _seatN();
@@ -170,11 +224,23 @@ function _ringHud(stage, bg) {
         const line = document.createElement('div'); line.style.cssText = 'font-size:13px;overflow:hidden;text-overflow:ellipsis;';
         const hint = document.createElement('div'); hint.style.cssText = 'font-size:10px;opacity:.9;overflow:hidden;text-overflow:ellipsis;';
         strip.append(line, hint);
+        if (edges) {
+            strip.style.bottom = 'auto'; strip.style.top = '50%'; strip.style.transform = 'translate(-50%,-50%)';
+            strip.style.width = 'calc(100% - 8px)'; strip.style.padding = '1px 6px'; line.style.letterSpacing = '1px';
+        }
         box.appendChild(strip);
         root.appendChild(box);
-        return { box, line, hint };
+        return { box, line, hint, name: edges ? s.name.slice(0, 9) + ' ' : '' };
     });
     const layout = () => {
+        if (edges) {
+            strips.forEach(({ box: b }, slot) => {
+                const p = place(slot), w = stage.width / p.of;
+                b.style.left = p.i * w + 'px'; b.style.width = w + 'px'; b.style.height = CHROME.EDGE_RESERVE + 'px';
+                b.style.top = (p.near ? stage.height - CHROME.EDGE_RESERVE : 0) + 'px';
+            });
+            return;
+        }
         _zones(stage).forEach((z, slot) => {
             const b = strips[slot]?.box; if (!b) return;
             const r = z.rect;
@@ -200,7 +266,9 @@ function _ringHud(stage, bg) {
     });
     let clearAt = 0;
     return {
-        line(slot, text) { if (strips[slot]) strips[slot].line.textContent = text; },
+        line(slot, text) { if (strips[slot]) strips[slot].line.textContent = strips[slot].name + text; },
+        /** Grey a strip whose player is out of the round. */
+        out(slot, on = true) { if (strips[slot]) strips[slot].box.style.opacity = on ? '.45' : '1'; },
         hint(slot, text) { const h = strips[slot]?.hint; if (h) { h.textContent = text; h.style.display = text ? '' : 'none'; } },
         say(msg, sub = '', ms = 0, now = 0, color = '') {
             halves.forEach(h => {
@@ -303,14 +371,20 @@ export function uprightHud(stage) {
  * down, in stage px, clamped to `stick` and normalised to -1..1), `held` (s),
  * `moved` (past the tap threshold). Callbacks: onDown(slot), onTap(slot),
  * onRelease(slot, { dx, dy, held, moved }). Bot seats are ignored.
+ *
+ * `tv`: in a big room on a TV each phone's whole pad lands in a small zone (a
+ * third of the screen's height at twelve), so 55 px there was a thumb dragged
+ * most of the way across the phone. With tv set, the stick and the tap
+ * threshold shrink with the zone, and the thumb travels what it does on a phone.
  */
-export function touch(stage, { split = 'y', stick = 55, tapPx = 12, tapMs = 220, floating = true,
+export function touch(stage, { split = 'y', stick = 55, tapPx = 12, tapMs = 220, floating = true, tv = false,
                                onDown, onTap, onRelease } = {}) {
     // At three or four seats on the face-off hold, a touch belongs to the seat
     // whose zone it lands in (nearest zone, for the reserved bands at the ends);
     // on the side hold, to the seat whose strip of the edge it is in, slot 0 on
     // the right as at two.
     const n = _seatN();
+    if (tv) { const k = padScale(split === 'x', stage.width, stage.height); stick *= k; tapPx *= k; }
     const seats = Array.from({ length: n }, () => ({ pid: null, ax: 0, ay: 0, t0: 0, dx: 0, dy: 0, moved: false, down: false, held: 0 }));
     const ringSlot = p => {
         let best = 0, bd = Infinity;
@@ -363,6 +437,65 @@ export function touch(stage, { split = 'y', stick = 55, tapPx = 12, tapMs = 220,
             const s = seats[slot];
             s.held = s.down ? (performance.now() - s.t0) / 1000 : 0;
             return s;
+        },
+    };
+}
+
+/**
+ * How big a phone's pad is on the TV next to on the phone (1 up to four seats):
+ * the pad is fitted, about half as wide as it is tall and some 620 px high on
+ * the phone, into the seat's zone (or its strip of the width, side-on).
+ */
+export function padScale(sideon, w, h) {
+    if (!bigRoom()) return 1;
+    const n = _seatN(), z = sideon ? { w: w / n, h } : zonesFor(n, w, h)[0].rect;
+    return Math.max(0.25, Math.min(1, Math.min(z.h, z.w * 2) / 620));
+}
+
+/**
+ * Names over the figures in a big room, where a colour among twelve isn't
+ * enough to find yourself by. at(slot, x, y, z) each frame with the top of the
+ * figure's head (the tag stands `back` behind it, so from above it sits clear of
+ * the figure and not across its face); pop(slot, text) shows a word there for a moment (a hit, a
+ * spill), in place of a message across everybody's screen. draw(now) once the
+ * camera is set. Up to four seats every call does nothing.
+ */
+export function nameTags(stage, { back = 0.85 } = {}) {
+    if (!bigRoom() || !stage.gl) return { on: bigRoom(), at() {}, hide() {}, pop() {}, draw() {} };
+    const v = new THREE.Vector3();
+    const tags = Array.from({ length: _seatN() }, (_, slot) => {
+        const s = seat(slot);
+        const el = document.createElement('div');
+        el.className = 'bfont';
+        el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;text-align:center;opacity:0;will-change:transform;' + TXT;
+        const name = document.createElement('div');
+        name.style.cssText = `display:inline-block;font-size:13px;line-height:15px;letter-spacing:1px;padding:0 6px;border-radius:8px;background:rgba(12,10,20,.62);border-bottom:3px solid ${s.css};`;
+        name.textContent = s.name.slice(0, 9);
+        const word = document.createElement('div');
+        word.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:17px;';
+        el.append(name, word);
+        stage.hud.appendChild(el);
+        return { el, word, x: 0, y: 0, z: 0, on: false, until: -1 };
+    });
+    return {
+        on: true,
+        at(slot, x, y, z) { const t = tags[slot]; if (t) { t.x = x; t.y = y; t.z = z; t.on = true; } },
+        hide(slot) { if (tags[slot]) tags[slot].on = false; },
+        pop(slot, text, color, now, s = 0.9) {
+            const t = tags[slot]; if (!t) return;
+            t.word.textContent = text; t.word.style.color = color || ''; t.until = now + s; _pop(t.word, false);
+        },
+        draw(now) {
+            stage.camera.updateMatrixWorld();
+            tags.forEach(t => {
+                const word = now < t.until;
+                if (!word && t.until >= 0) { t.until = -1; t.word.textContent = ''; }
+                t.el.style.opacity = t.on || word ? '1' : '0';
+                if (!t.on && !word) return;
+                v.set(t.x, t.y, t.z - back).project(stage.camera);
+                const px = (v.x + 1) / 2 * stage.width, py = (1 - v.y) / 2 * stage.height;
+                t.el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
+            });
         },
     };
 }
@@ -429,4 +562,47 @@ export function overheadCam(stage, w, d, margin = 8, tilt = 0.3) {
     const t = Math.tan(fov / 2);
     const h = Math.max((d + margin) / (2 * t), (w + 2.4) / (2 * t * aspect));
     return { pos: [h * Math.sin(tilt), h * Math.cos(tilt), 0], look: [0, 0, 0] };
+}
+
+/**
+ * The shot of an arena: overheadCam, or in a big room on a TV one from the
+ * front, `tilt` radians off straight down, as close as it can be with the whole
+ * w × d floor (and figures `tall` high on its far side) between the two rows of
+ * score strips. Everybody watches from the sofa, so nobody's end is favoured.
+ */
+let _camKey = '', _camAt = null;
+export function arenaCam(stage, w, d, margin = 8, { tilt = 0.5, tall = 1.8 } = {}) {
+    if (!bigRoom()) return overheadCam(stage, w, d, margin);
+    const width = stage?.width || 1280, height = stage?.height || 720;
+    const key = [w, d, tilt, tall, width, height, stage?.camera?.fov].join();
+    if (key === _camKey) return _camAt;
+    const t = Math.tan((stage?.camera?.fov ?? 38) * Math.PI / 360), aspect = width / height;
+    const c = Math.cos(tilt), s = Math.sin(tilt);
+    const maxY = 1 - 2 * (CHROME.EDGE_RESERVE + 4) / height, maxX = 0.98;
+    // The floor's near corners, and the heads along its far edge.
+    const pts = [[w / 2, 0, d / 2], [w / 2, tall, -d / 2]];
+    const fit = (dist, lz) => {
+        let lo = Infinity, hi = -Infinity, x = 0;
+        pts.forEach(([px, py, pz]) => {
+            const ry = py - dist * c, rz = pz - lz - dist * s;
+            const depth = -(ry * c + rz * s);
+            const y = depth > 0.1 ? (ry * s - rz * c) / (depth * t) : 9;
+            lo = Math.min(lo, y); hi = Math.max(hi, y); x = Math.max(x, depth > 0.1 ? px / (depth * t * aspect) : 9);
+        });
+        return { lo, hi, x };
+    };
+    // For a distance, the look point that centres the floor; then the nearest distance that fits.
+    const centre = dist => {
+        let a = -d, b = d;
+        for (let k = 0; k < 24; k++) { const m = (a + b) / 2, f = fit(dist, m); if (f.lo + f.hi > 0) b = m; else a = m; }
+        return (a + b) / 2;
+    };
+    let near = 4, far = 120;
+    for (let k = 0; k < 24; k++) {
+        const m = (near + far) / 2, f = fit(m, centre(m));
+        if (f.hi <= maxY && -f.lo <= maxY && f.x <= maxX) far = m; else near = m;
+    }
+    const lz = centre(far);
+    _camKey = key;
+    return (_camAt = { pos: [0, far * c, lz + far * s], look: [0, 0, lz] });
 }

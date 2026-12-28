@@ -17,6 +17,7 @@
 // things that are new are inline.
 
 import { createCourseMap } from './CourseMap.js';
+import { isScreen } from '../config/MinigameLayout.js';
 
 /**
  * What a game reports. Normalised here so the screen never has to guess.
@@ -85,10 +86,15 @@ export function marginLine(rep, winnerId, names) {
 
 /**
  * Put the screen up. `done` runs once, on the button or the timer.
- * opts: { layer, slots, names, hues, winnerId, rep, register }
+ * opts: { layer, slots, names, hues, winnerId, rep, register, standings }
+ *
+ * On a TV (screen mode) nobody is across the table: one panel, upright. Past four
+ * players it is a table in finishing order (by `standings`, higher is better),
+ * because a row of twelve cards leaves no room for a name.
  */
 export function showFinalScore(opts, done) {
-    const { layer, slots, names, hues, winnerId, rep, register } = opts;
+    const { layer, slots, names, hues, winnerId, rep, register, standings } = opts;
+    const tv = isScreen(), table = tv && slots.length > 4;
     if (!layer || !rep) { done(); return; }
     layer.querySelectorAll('.mg-final-screen').forEach(e => e.remove());
 
@@ -121,6 +127,36 @@ export function showFinalScore(opts, done) {
         return el;
     };
 
+    // Finishing order: the winner, then by standings (or the number shown).
+    const worth = i => {
+        if (Array.isArray(standings) && typeof standings[i] === 'number') return standings[i];
+        const v = rep.values[i];
+        return typeof v === 'number' ? (rep.lower ? -v : v) : -Infinity;
+    };
+    const ranking = () => {
+        const list = document.createElement('div');
+        list.className = 'mg-sc-table';
+        const order = slots.slice().sort((a, b) => (b === winnerId) - (a === winnerId) || worth(b) - worth(a));
+        const cols = order.length > 6 ? 2 : 1, rows = Math.ceil(order.length / cols);
+        list.style.cssText = `display:grid;grid-auto-flow:column;grid-template-rows:repeat(${rows}, auto);grid-template-columns:repeat(${cols}, minmax(0, 1fr));` +
+            `gap:8px 14px;width:min(${cols * 460}px, 92%);`;
+        order.forEach(i => {
+            const place = i === winnerId ? 1 : Math.max(winnerId >= 0 ? 2 : 1, 1 + order.filter(o => o !== i && worth(o) > worth(i)).length);
+            const el = document.createElement('div');
+            el.className = 'mg-sc-card' + (place === 1 ? ' mg-sc-win' : '');
+            el.style.cssText = 'display:flex;align-items:center;gap:12px;padding:6px 14px;text-align:left;';
+            const cell = (cls, css, text) => { const c = document.createElement('div'); c.className = cls; c.style.cssText = css; c.textContent = text; el.appendChild(c); return c; };
+            cell('mg-sc-coins', 'color:inherit;font-size:26px;margin:0;width:1.3em;text-align:center;', String(place));
+            cell('', `flex:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(0,0,0,.35);background:${hues[i] || '#fff'};`, '');
+            cell('mg-sc-name', 'flex:1 1 auto;min-width:0;margin:0;font-size:26px;color:inherit;', names[i] || `Player ${i + 1}`);
+            const v = rep.values[i];
+            cell('mg-sc-coins', 'flex:none;color:inherit;font-size:28px;margin:0;', _num(rep, v));
+            if (rep.unit) cell('mg-sc-line mg-sc-dim', 'flex:none;font-size:14px;margin:0;', _units(rep, v));
+            list.appendChild(el);
+        });
+        return list;
+    };
+
     const panel = side => {
         const p = document.createElement('div');
         p.className = `mg-sc-panel ${side}`;
@@ -143,8 +179,8 @@ export function showFinalScore(opts, done) {
         }
         const row = document.createElement('div');
         row.className = 'mg-sc-row';
-        slots.forEach(i => row.appendChild(card(i)));
-        p.appendChild(row);
+        if (table) p.appendChild(ranking());
+        else { slots.forEach(i => row.appendChild(card(i))); p.appendChild(row); }
         if (rep.track) {
             // A race: where everyone got to, on the course itself.
             const map = createCourseMap();
@@ -162,11 +198,12 @@ export function showFinalScore(opts, done) {
         const b = document.createElement('button');
         b.className = 'mg-sc-btn';
         b.type = 'button';
-        b.textContent = 'SEE COINS →';
+        b.textContent = tv ? 'CONTINUE →' : 'SEE COINS →';
         p.appendChild(b);
         return p;
     };
-    scr.append(panel('mg-sc-top'), panel('mg-sc-bottom'));
+    if (!tv) scr.append(panel('mg-sc-top'));
+    scr.append(panel('mg-sc-bottom'));
     layer.appendChild(scr);
 
     let finished = false;
