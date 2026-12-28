@@ -215,7 +215,7 @@ const _minigameCleanups = [];
 let _introReady = [false, false];
 // Arcade-only scoreline. Deliberately separate from anything the board reads:
 // player.coins and player.mgWins belong to a match and must not move here.
-let _arcadeWins  = [0, 0, 0, 0];
+let _arcadeWins  = new Array(12).fill(0);   // a seat for everyone a TV room can hold
 let _arcadeDraws = 0;
 
 // Fifteen games write their clock and score into #mg-neutral with plain
@@ -1425,12 +1425,13 @@ function _finishArcade(winnerId, standings) {
     if (winnerId >= 0) _arcadeWins[winnerId]++;
     else _arcadeDraws++;
 
-    const line = _arcadeWins.slice(0, slotCount()).join('–');
+    // Past four, a row of twelve numbers says nothing to anyone: just the winner.
+    const line = slotCount() > 4 ? '' : ` — ${_arcadeWins.slice(0, slotCount()).join('–')}`;
     const neutral = document.getElementById('mg-neutral');
     if (neutral) {
         neutral.textContent = winnerId < 0
-            ? `DRAW — ${line}`
-            : `${state.players[winnerId].name.toUpperCase()} WINS THE ROUND — ${line}`;
+            ? `DRAW${line}`
+            : `${state.players[winnerId].name.toUpperCase()} WINS THE ROUND${line}`;
     }
     sfx(winnerId < 0 ? 'land_bad' : 'mg_win');
     // The zone flash is the two-half face-off's, as everywhere else: above two
@@ -1453,7 +1454,7 @@ function _finishArcade(winnerId, standings) {
 
 // Called when the arcade is opened from the splash, so a session's tally starts
 // at nil rather than carrying over from the last time it was browsed.
-export function resetArcadeScores() { _arcadeWins = [0, 0]; _arcadeDraws = 0; }
+export function resetArcadeScores() { _arcadeWins = new Array(12).fill(0); _arcadeDraws = 0; }
 export function arcadeScores() { return { wins: _arcadeWins.slice(), draws: _arcadeDraws }; }
 
 // Practice teardown: show the result, award nothing, hand control back.
