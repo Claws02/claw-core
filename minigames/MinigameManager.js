@@ -1180,9 +1180,11 @@ function _finalThen(winnerId, arcade, next) {
     const rep = _reported; _reported = null;
     const SLOT_HUE = ['#ff6b6b', '#6ba7ff', '#5fd68a', '#ffd45f'];
     const names = slots().map(i => (arcade ? state.players[i] : _sp(i))?.name || `Player ${i + 1}`);
+    // Past four (a TV) each player in the colour their phone is in.
+    const hues = slots().map(i => SLOT_HUE[i] && slotCount() <= 4 ? SLOT_HUE[i] : _hex((arcade ? state.players[i] : _sp(i))?.color));
     showFinalScore({
         layer: document.getElementById('minigame-layer'),
-        slots: slots(), names, hues: SLOT_HUE, winnerId, rep,
+        slots: slots(), names, hues, winnerId, rep, standings: arcade ? _arcadeStandings : null,
         register: registerMinigameCleanup,
     }, next);
 }
@@ -1442,7 +1444,10 @@ function _finishArcade(winnerId, standings) {
     }
     setTimeout(() => {
         z.forEach(e => e?.classList.remove('mg-victory', 'mg-defeat'));
-        _finalThen(winnerId, true, () => _showScoreboard(winnerId, _lastPayouts, 'arcade', () => endMinigame(winnerId)));
+        // A TV room has its own result and party table next: the arcade's running
+        // tally (kept for two, drawn for both ends of a phone) has nothing to add.
+        const over = () => endMinigame(winnerId);
+        _finalThen(winnerId, true, isScreen() ? over : () => _showScoreboard(winnerId, _lastPayouts, 'arcade', over));
     }, 800);
 }
 

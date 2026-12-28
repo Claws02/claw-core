@@ -294,7 +294,7 @@ function _enter(phase) {
         extendWatchdog(90000);              // seven close races run past the manager's 90 s net
         const next = _match.begin();
         _round = next.round;
-        if (_round > 1) { _newCourse(); _seats().forEach(s => _hud.hint(s, '')); }
+        if (_round > 1) { _newCourse(); _seats().forEach(s => _hud.hint(s, _big ? `${_score[s]} PTS` : '')); }
         _resetRound();
         _hud.say(next.label.replace(/^ROUND/, 'RACE'), 'FIRST TO THE BANNER', READY_TIME * 1000, _t, '#ff7ac0');
     } else if (phase === 'play') { _hud.say('GO!', '', 600, _t, '#34f5a0'); sfx('go'); }
