@@ -96,6 +96,17 @@ export function seatRow(slot) {
     return { depth: me.edge === 'top' ? idx : ys.length - 1 - idx, rows: ys.length };
 }
 
+/**
+ * The manager's status pill sits bottom centre, where a big room's strips are,
+ * and says nothing they don't. Out of the way until the returned function runs.
+ */
+export function hidePill() {
+    const el = document.getElementById('mg-neutral');
+    if (!el || !bigRoom()) return () => {};
+    el.style.visibility = 'hidden';
+    return () => { el.style.visibility = ''; };
+}
+
 /** The most seats a game built for the ring takes: four on a phone, twelve on a TV. */
 export const maxSeats = () => (isScreen() ? MAX_SCREEN_SEATS : 4);
 
@@ -198,6 +209,7 @@ export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)', edges = false } =
  * each opening with its player's name.
  */
 function _ringHud(stage, bg, edges = false) {
+    if (edges) stage.own(hidePill());
     const root = stage.hud;
     root.classList.add('bfont');
     const n = _seatN();
@@ -443,11 +455,12 @@ export function padScale(sideon, w, h) {
 /**
  * Names over the figures in a big room, where a colour among twelve isn't
  * enough to find yourself by. at(slot, x, y, z) each frame with the top of the
- * figure's head; pop(slot, text) shows a word there for a moment (a hit, a
+ * figure's head (the tag stands `back` behind it, so from above it sits clear of
+ * the figure and not across its face); pop(slot, text) shows a word there for a moment (a hit, a
  * spill), in place of a message across everybody's screen. draw(now) once the
  * camera is set. Up to four seats every call does nothing.
  */
-export function nameTags(stage) {
+export function nameTags(stage, { back = 0.85 } = {}) {
     if (!bigRoom() || !stage.gl) return { on: bigRoom(), at() {}, hide() {}, pop() {}, draw() {} };
     const v = new THREE.Vector3();
     const tags = Array.from({ length: _seatN() }, (_, slot) => {
@@ -479,7 +492,7 @@ export function nameTags(stage) {
                 if (!word && t.until >= 0) { t.until = -1; t.word.textContent = ''; }
                 t.el.style.opacity = t.on || word ? '1' : '0';
                 if (!t.on && !word) return;
-                v.set(t.x, t.y, t.z).project(stage.camera);
+                v.set(t.x, t.y, t.z - back).project(stage.camera);
                 const px = (v.x + 1) / 2 * stage.width, py = (1 - v.y) / 2 * stage.height;
                 t.el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
             });

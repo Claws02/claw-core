@@ -298,7 +298,7 @@ function _frame(dt) {
         }
         if (!f.rig) return;
         f.rig.root.position.set(f.x, f.y, f.z);
-        if (!f.out) _tags.at(f.slot, f.x, f.y + 2, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, f.y + 1.25, f.z);
         if (f.out || _phase === 'over') return;
         f.anim.play(f.air ? 'jump' : f.daze > 0 ? 'hit' : 'ready');
     });

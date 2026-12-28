@@ -300,7 +300,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
-        _tags.at(f.slot, f.x, 2.1, f.z);
+        _tags.at(f.slot, f.x, 1.35, f.z);
         f.anim.face(f.face, true);
         f.anim.play(f.moving ? 'walk' : 'ready', { rate: 3.4 });
     });

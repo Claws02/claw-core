@@ -353,7 +353,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
-        if (!f.out) _tags.at(f.slot, f.x, 2, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, 1.25, f.z);
         if (f.out || _phase === 'over') return;
         f.anim.face(f.face, true);
         f.anim.play(f.cover > COVER - 0.4 ? 'hit' : f.moving ? 'run' : 'ready', { rate: 1.4 });

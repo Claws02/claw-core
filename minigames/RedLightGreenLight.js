@@ -261,7 +261,7 @@ function _frame(dt) {
         if (!r.rig) return;
         const [x, z] = _at(r.x, r.z);
         r.rig.root.position.set(x, 0, z);
-        _tags.at(r.slot, x, 2, z);
+        _tags.at(r.slot, x, 1.25, z);
         if (r.home || _phase === 'over') return;
         if (r.back > 0) { r.anim.face(_face(r.side, true), true); r.anim.play('walk', { rate: 3 }); return; }
         r.anim.face(_face(r.side), true);

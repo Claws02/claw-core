@@ -1,14 +1,14 @@
 # Status: claw-core
 
-**Updated:** 2026-12-23 · **State:** Active
+**Updated:** 2026-12-28 · **State:** Active
 **One line:** The shared minigame engine behind HundredBlockDash and CLAWGames: 46 live minigames, the manager, the 3D stage kit, the character rig and the phone-to-phone transport.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-- **Twelve on a TV** (branch `claude/tv-twelve`, on top of `claude/tv-upright`, Dec 23): Bumper Cars, Tag, Musical Chairs, Snowball Fight, Block Party and Sack Race seat up to 12 on a CLAWGames TV.
-- **Screen mode upright** (branch `claude/tv-upright`, Dec 23): 12 games draw their second player upright on a CLAWGames TV, and Shell Game keeps picks hidden there. Behind `isScreen()`, so HundredBlockDash is unchanged. Then CLAWGames pins it.
+- **Eight more at twelve on a TV** (branch `claude/tv-eight-more`, Dec 28): Coin Rush, Turf War, Sky Fall, Sweeper, Light Cycles, Red Light Green Light, Rooftop Run and Lily Pad Leap, on wide arenas that fill the screen. Phones and HundredBlockDash are unchanged. CLAWGames pins it once this merges.
+- Merged Dec 23 (#53): the first six games at twelve on a TV, and every game's second player upright there.
 
 ## Next up (ranked)
 
@@ -19,10 +19,11 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 ## Later / ideas
 
-Nothing recorded.
+- Move Bumper Cars, Tag, Musical Chairs and Snowball Fight onto the big-room kit (`StageKit`: wide arena, edge strips, name tags, scaled stick).
 
 ## Waiting on Caleb
 
+- Merge the `claude/tv-eight-more` PR here first, then CLAWGames' PR for it.
 - Merge the fast-minigames PR here, then the HBD and CLAWGames bumps. Phone checks: Sweeper's jump on a tap (not too late on a real touch screen), Coin Rush's dash on a tap while friends drag, Sky Fall at four on an iPhone (frame rate with many rocks).
 - Play-test each batch after it merges (the plan's step 5).
 - Which unmerged golf branches to keep (listed in the repo-standard PR).

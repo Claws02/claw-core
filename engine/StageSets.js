@@ -1054,7 +1054,7 @@ export function buildFaePond(stage, { w, d }) {
     moon.shadow.mapSize.set(1024, 1024);
     scene.add(moon);
     const bank = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), _mat(0x2a1838, 0.95));
-    bank.rotation.x = -Math.PI / 2; bank.position.y = -0.05; scene.add(bank);
+    bank.rotation.x = -Math.PI / 2; bank.position.y = -0.12; scene.add(bank);   // under the water's deepest ripple: it showed through in patches
     // The water: a rounded pool of glowing teal, with slow ripples.
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w + 2, d + 2, 24, 36),
         new THREE.MeshStandardMaterial({ color: 0x1b6f84, emissive: 0x0d3a52, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.2 }));
@@ -1114,12 +1114,13 @@ export function buildRingPark(stage, { w = 12, d = 18, lanterns = true } = {}) {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), _mat(0x8a929c, 0.95));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = true; scene.add(ground);
     const R = Math.min(w, d) / 2 + 1.2;
-    const kx = w > d ? (w / 2 + 1.2) / R : 1;       // a lawn wider than it is deep (a big room on a TV)
+    // A lawn wider than it is deep (a big room on a TV): big enough to have the whole arena on it.
+    const wide = w > d ? 1.4 : 1, kx = w > d ? (w / 2 + 1.2) / R * wide : 1;
     const path = new THREE.Mesh(new THREE.CircleGeometry(R + 1.3, 48), _mat(0xd6cbb5, 0.9));
-    path.rotation.x = -Math.PI / 2; path.position.y = -0.02; path.scale.set(kx, (d / 2 + 2) / (R + 1.3), 1);
+    path.rotation.x = -Math.PI / 2; path.position.y = -0.02; path.scale.set(kx, (d / 2 + 2) / (R + 1.3) * wide, 1);
     path.receiveShadow = true; scene.add(path);
     const lawn = new THREE.Mesh(new THREE.CircleGeometry(R, 48), _mat(0x5fae4a, 0.95));
-    lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.01; lawn.scale.set(kx, (d / 2 + 0.6) / R, 1);
+    lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.01; lawn.scale.set(kx, (d / 2 + 0.6) / R * wide, 1);
     lawn.receiveShadow = true; scene.add(lawn);
 
     // Trees and benches round the path, clear of the lawn.

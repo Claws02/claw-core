@@ -340,7 +340,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
-        _tags.at(f.slot, f.x, 2, f.z);
+        _tags.at(f.slot, f.x, 1.3, f.z);
         if (_phase === 'over') return;
         f.anim.face(f.face, true);
         if (f.stun <= 0) f.anim.play(f.dash > 0 ? 'run' : f.moving ? 'walk' : 'ready', { rate: 3.4 });

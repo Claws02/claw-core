@@ -81,7 +81,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'side', fov: 36, background: 0x150e1e });
     _hud = sideHud(_stage, { padWidth: 240 });
-    _tags = nameTags(_stage);
+    _tags = nameTags(_stage, { back: 0.3 });
     _in = touch(_stage, { split: 'x', stick: 50, tapPx: 10, tv: true, onDown: _onDown,
                           // A flick can start and end between two frames: catch it here.
                           onRelease: (slot, r) => { const s = _in.seat(slot); if (!s.zone && r.moved) _swipe(slot, r.dx, r.dy); } });
@@ -90,7 +90,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     if (_stage.gl) _set = STAGE_SETS.ba(_stage, { deep: _big ? Math.max(0, (_n - 1) / 2 * LANE_BIG - 1.6) : 0 });
     _figs = _seats().map(_buildFig);
     _buildZones();
-    _seats().forEach(slot => _hud.hint(slot, seat(slot).bot ? '' : _n > 2 ? '▲ JUMP · ▼ SLIDE' : 'SWIPE ▲ JUMP (HOLD = HIGHER) · SWIPE ▼ SLIDE'));
+    _seats().forEach(slot => _hud.hint(slot, seat(slot).bot ? '' : _big ? 'SWIPE ▲ OR ▼' : _n > 2 ? '▲ JUMP · ▼ SLIDE' : 'SWIPE ▲ JUMP (HOLD = HIGHER) · SWIPE ▼ SLIDE'));
 
     _newCourse();
     _resetRound();
@@ -429,7 +429,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, f.y, f.z);
-        _tags.at(f.slot, f.x, f.y + 1.6, f.z);
+        _tags.at(f.slot, f.x, f.y + 1.2, f.z);
         if (_phase !== 'play') return;
         if (f.fallT > 0) return;
         const st = f.stumble > 0 ? f.anim.state : f.slide > 0 ? 'slide' : !f.ground ? 'jump' : 'run';
@@ -464,13 +464,13 @@ function _updateCam(dt) {
     const lead = Math.max(...xs), trail = Math.min(...xs);
     const sep = Math.min(lead - trail, _big ? 20 : 16);
     const tx = lead - sep / 2 + 2.2, ty = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_big ? 5 : _n > 2 ? 1.5 : 0);
+    const td = 9.5 + Math.max(0, sep - 3) * 0.6 + (_big ? 7.5 : _n > 2 ? 1.5 : 0);
     const k = 1 - Math.exp(-dt * 5);
     _cam.x += (tx - _cam.x) * k; _cam.y += (ty - _cam.y) * (1 - Math.exp(-dt * 4)); _cam.d += (td - _cam.d) * (1 - Math.exp(-dt * 2));
 }
 // At three or four the lanes run deeper: look down on them more steeply so the
 // near runners don't hide the far ones.
-function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_big ? 9 : _n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + 1.1, 0] }; }
+function _playCam() { return { pos: [_cam.x - 1.2, _cam.y + 2.3 + (_big ? 10.5 : _n > 2 ? 4.5 : 0), _cam.d], look: [_cam.x + 0.6, _cam.y + (_big ? 0.2 : 1.1), 0] }; }
 
 // ── HUD ──────────────────────────────────────────────────────────────────────
 function _buildZones() {

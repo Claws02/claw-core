@@ -33,7 +33,7 @@ import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore, extendWatchdog } from './MinigameManager.js';
 import { zonesFor, CHROME } from '../config/MinigameLayout.js';
-import { place, maxSeats, bigRoom, padScale } from '../engine/StageKit.js';
+import { place, maxSeats, bigRoom, padScale, hidePill } from '../engine/StageKit.js';
 import { createMatch, createTally } from './Match.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
@@ -123,6 +123,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _mFrac = 0; _mx = 0; _my = 0;
     _flash = 0; _flashMsg = ''; _sticks = [];
     registerMinigameCleanup(_destroy);   // R3
+    if (_big) _cleanups.push(hidePill());
     _build();
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (_done) return;
@@ -720,6 +721,10 @@ function _nameOf(pid) {
 
 function _finish(winnerId) {
     if (_done) return;
+    if (_big && _ctx) {                  // the last picture says who won: the pill is hidden
+        _flash = 1; _flashMsg = winnerId < 0 ? 'DRAW!' : `${_nameOf(winnerId)} WINS!`;
+        _draw();
+    }
     _done = true;
     state.mgActive = false;
     const neu = document.getElementById('mg-neutral');

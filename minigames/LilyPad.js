@@ -366,7 +366,7 @@ function _frame(dt) {
         if (!f.rig) return;
         const sink = f.out ? Math.min(1.8, f.outT * 2.2) : 0;
         f.rig.root.position.set(f.x, 0.08 + f.y - sink, f.z);
-        if (!f.out) _tags.at(f.slot, f.x, 1.9 + f.y, f.z);
+        if (!f.out) _tags.at(f.slot, f.x, 1.2 + f.y, f.z);
         if (f.hop) {
             const a = _pads[f.hop.from], b = _pads[f.hop.to];
             f.anim.face(Math.atan2(b.x - a.x, b.z - a.z), true);
