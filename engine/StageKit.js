@@ -553,6 +553,7 @@ export function nameTags(stage, { back = 0.85 } = {}) {
                 if (!t.w) { t.w = t.el.offsetWidth || 1; t.h = (t.el.offsetHeight || 1) * 1.28; }
                 v.set(t.x, t.y, t.z).addScaledVector(cam.up, t.turned ? -back : back).project(cam);
                 t.px = (v.x + 1) / 2 * stage.width; t.py = (1 - v.y) / 2 * stage.height;
+                if (!Number.isFinite(t.px + t.py)) return;              // (a game not laid out yet: next frame)
                 // Never off the picture: a name at the edge is still a name.
                 t.px = _clamp(t.w / 2 + 3, t.px, stage.width - t.w / 2 - 3);
                 if (!t.turned) t.py = _clamp(t.h + (on ? edgeH(stage.height) + 2 : 3), t.py, stage.height - 3);
