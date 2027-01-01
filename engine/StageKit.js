@@ -527,7 +527,7 @@ export function nameTags(stage, { back = 0.85 } = {}) {
         stage.hud.appendChild(el);
         // Across the table on a phone: that end's player reads it their way up. A bot's is for whoever is holding the phone.
         const turned = !tv && !s.bot && stage.hold === 'faceoff' && seatEdge(slot) === 'top';
-        return { slot, el, word, turned, x: 0, y: 0, z: 0, on: false, until: -1, w: 0, h: 0, up: 0, px: 0, py: 0 };
+        return { slot, el, word, turned, x: 0, y: 0, z: 0, on: false, until: -1, w: 0, h: 0, up: 0, by: 0, tx: 0, ty: 0, px: 0, py: 0 };
     });
     stage.onResize(() => {
         const px = tv ? _clamp(15, stage.height * (n > 8 ? 0.030 : n > 4 ? 0.034 : 0.038), 46) : _clamp(11, Math.min(stage.width, stage.height) * 0.032, 18);
@@ -558,24 +558,29 @@ export function nameTags(stage, { back = 0.85 } = {}) {
                 if (!t.turned) t.py = _clamp(t.h + (on ? edgeH(stage.height) + 2 : 3), t.py, stage.height - 3);
                 live.push(t);
             });
-            // Nearest the bottom of the picture keeps its place; one it would cover goes up over it.
-            live.filter(t => !t.turned).sort((a, b) => b.py - a.py || a.slot - b.slot).forEach((t, k, all) => {
-                let up = 0;
-                for (let pass = 0; pass < 4; pass++) {
-                    const hit = all.slice(0, k).find(o => Math.abs(o.px - t.px) < (o.w + t.w) / 2 + 3 && Math.abs(o.to - (t.py - up)) < t.h);
-                    if (!hit) break;
-                    up = t.py - hit.to + t.h + 1;
+            // Nearest the bottom of the picture keeps its place. One it would cover goes to the closest
+            // free spot over it, or a step to the side and up where a crowd has stacked too high.
+            const top = on ? edgeH(stage.height) + 2 : 3, set = [];
+            live.filter(t => !t.turned).sort((a, b) => b.py - a.py || a.slot - b.slot).forEach(t => {
+                const free = (x, y) => !set.some(o => Math.abs(o.tx - x) < (o.w + t.w) / 2 + 3 && Math.abs(o.ty - y) < t.h + 1);
+                let best = null, cost = Infinity;
+                for (let row = 0; row < 8; row++) for (const side of [0, -1, 1, -2, 2]) {
+                    const x = t.px + side * (t.w + 4), y = t.py - row * (t.h + 1), c = row + Math.abs(side) * 2.4;
+                    if (c >= cost || (row && y - t.h < top) || (side && (x - t.w / 2 < 3 || x + t.w / 2 > stage.width - 3)) || !free(x, y)) continue;
+                    cost = c; best = [x, y];
                 }
-                t.to = t.py - up;
-                t.up += (up - t.up) * 0.3;              // eased, so two runners passing don't make a name jump
+                [t.tx, t.ty] = best || [t.px, t.py];
+                set.push(t);
+                // Eased, so two runners passing don't make a name jump.
+                t.up += (t.py - t.ty - t.up) * 0.3; t.by += (t.tx - t.px - t.by) * 0.3;
             });
             live.forEach(t => {
-                t.el.style.transform = `translate(${t.px.toFixed(1)}px,${(t.py - t.up - (t.turned ? 0 : t.h * 0.22)).toFixed(1)}px) ` +
+                t.el.style.transform = `translate(${(t.px + t.by).toFixed(1)}px,${(t.py - t.up - (t.turned ? 0 : t.h * 0.22)).toFixed(1)}px) ` +
                     (t.turned ? `translate(-50%,${(t.h * 0.22).toFixed(1)}px) rotate(180deg)` : 'translate(-50%,-100%)');
             });
         },
         /** For probes: where each name is, in the stage's own pixels. */
-        rects: () => tags.filter(t => t.on).map(t => ({ slot: t.slot, x: t.px - t.w / 2, y: t.py - t.up - t.h, w: t.w, h: t.h })),
+        rects: () => tags.filter(t => t.on).map(t => ({ slot: t.slot, x: t.px + t.by - t.w / 2, y: t.py - t.up - t.h, w: t.w, h: t.h })),
     };
 }
 
