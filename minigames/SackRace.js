@@ -110,7 +110,7 @@ function _cam() {
     const xs = _r.length ? _r.map(r => (r.drawX != null ? r.drawX : r.x)) : [START_X, START_X];
     const lo = Math.min(...xs), hi = Math.max(...xs);
     const mid = (lo + hi) / 2, spread = hi - lo;
-    const cx = Math.max(START_X + 5, Math.min(FINISH_X - 4, mid + 1.5));
+    const cx = Math.max(START_X + 3.8, Math.min(FINISH_X - 4, mid + 1.5));
     const back = 10.5 + Math.min(10, spread * 0.55) + (_n > 4 ? 6 : _n > 2 ? 2 : 0);
     // At three or four the lanes run deeper: look down on them more steeply so
     // the near racers don't hide the far ones.
