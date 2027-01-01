@@ -227,7 +227,8 @@ export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)', edges = false } =
 /**
  * faceoffHud at three or four seats: a strip in each seat's own zone, at its
  * outer edge and turned with it, and the big message still drawn twice, back
- * to back, once for each end of the table. With `edges` (a big room on a TV) the
+ * to back, once for each end of the table. On a TV they stand in the picture's
+ * corners, off the play. With `edges` (a big room on a TV) the
  * strips stand in two rows along the top and bottom instead, clear of the arena,
  * each opening with its player's name.
  */
@@ -257,7 +258,7 @@ function _ringHud(stage, bg, edges = false) {
         }
         box.appendChild(strip);
         root.appendChild(box);
-        return { box, line, hint, text };
+        return { box, strip, line, hint, text };
     });
     const layout = () => {
         if (named) {
@@ -277,6 +278,12 @@ function _ringHud(stage, bg, edges = false) {
             const r = z.rect;
             b.style.left = r.x + 'px'; b.style.top = r.y + 'px'; b.style.width = r.w + 'px'; b.style.height = r.h + 'px';
             b.style.transform = z.rot === 180 ? 'rotate(180deg)' : '';
+            if (!named) return;
+            // On a TV the arena stands in the middle, with room either side: each strip goes in its player's corner of the picture,
+            // not across the play (the far player's used to sit right over the middle, and over whoever stood there).
+            const q = strips[slot].strip.style, left = r.x + r.w / 2 <= stage.width / 2 + 1, far = r.y + r.h / 2 < stage.height / 2;
+            q.transform = 'none'; q.left = left ? '10px' : 'auto'; q.right = left ? 'auto' : '10px';
+            q.top = far ? '8px' : 'auto'; q.bottom = far ? 'auto' : '8px'; q.maxWidth = Math.round(stage.width * 0.34) + 'px';
         });
     };
     stage.onResize(layout);

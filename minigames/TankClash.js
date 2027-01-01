@@ -14,7 +14,7 @@ import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 import { isScreen } from '../config/MinigameLayout.js';
-import { seat } from '../engine/StageKit.js';
+import { seat, nameTags } from '../engine/StageKit.js';
 
 const ARENA_W      = 28;
 const ARENA_H      = 40;
@@ -116,7 +116,7 @@ let _lastBump  = 0;                  // ms of the last tank-on-tank contact
 
 let _done = false, _onWin = null, _isBot = false, _botSkill = 0.55;
 let _overlay = null, _renderer = null, _scene = null, _camera = null;
-let _tanks = [], _bullets = [], _hp = [3, 3], _lastFire = [0, 0];
+let _tanks = [], _bullets = [], _hp = [3, 3], _lastFire = [0, 0], _tags = null, _tagFit = null;
 let _invulnUntil = [0, 0];   // performance.now() timestamps — post-hit mercy window
 let _input = [], _activeTouches = {};
 let _botWanderTarget = null;
@@ -439,6 +439,10 @@ function _initThree() {
     _tanks[1].position.set(0, 0, -ARENA_H/2 + 3);
     _scene.add(_tanks[1]);
 
+    // Whose tank is whose. (This game has its own renderer; nameTags only needs to know how big the picture is and where the camera stands.)
+    _tags = nameTags({ gl: _renderer, camera: _camera, hud: _overlay, hold: 'faceoff', onResize(f) { _tagFit = f; f(); },
+        get width() { return _overlay?.clientWidth || window.innerWidth; }, get height() { return _overlay?.clientHeight || window.innerHeight; } }, { back: 0 });
+
     const onResize = () => {
         if (!_camera || !_renderer) return;
         const rw = _overlay.clientWidth  || window.innerWidth;
@@ -449,6 +453,7 @@ function _initThree() {
         _camera.position.set(0, rCamH, 0);
         _camera.updateProjectionMatrix();
         _renderer.setSize(rw, rh);
+        _tagFit?.();
     };
     window.addEventListener('resize', onResize);
     _cleanups.push(() => window.removeEventListener('resize', onResize));
@@ -528,7 +533,7 @@ function _tick(now) {
     // Clock: surface it, and settle on HP when it expires.
     const remain = Math.max(0, MATCH_TIME - _elapsed);
     const neutral = document.getElementById('mg-neutral');
-    if (neutral) neutral.textContent = `${Math.ceil(remain)}s   P1 ${'|'.repeat(Math.max(0,_hp[0]))} · ${'|'.repeat(Math.max(0,_hp[1]))} P2`;
+    if (neutral) neutral.textContent = `${Math.ceil(remain)}s   ${seat(0).name.slice(0, 9)} ${'|'.repeat(Math.max(0,_hp[0]))} · ${'|'.repeat(Math.max(0,_hp[1]))} ${seat(1).name.slice(0, 9)}`;
     if (remain <= 0) {
         _resolve(_hp[0] > _hp[1] ? 0 : _hp[1] > _hp[0] ? 1 : -1);
         return;
@@ -667,8 +672,13 @@ function _tick(now) {
         }
     }
 
+    _tanks.forEach((t, i) => _tags.at(i, t.position.x, 1, t.position.z + (_tagTurned(i) ? 2 : -2)));
+    _tags.draw(_elapsed);
     _renderer.render(_scene, _camera);
 }
+
+// Across the table on a phone, the far player reads theirs from the other end (as nameTags turns it).
+const _tagTurned = i => i === 1 && !isScreen() && !seat(1).bot;
 
 function _refreshHP() {
     for (let pid = 0; pid < 2; pid++) {
@@ -760,6 +770,6 @@ function _destroy() {
         _scene.clear(); _scene = null;
     }
     if (_renderer) { _renderer.dispose(); _renderer = null; }
-    _camera = null; _tanks = []; _bullets = [];
+    _camera = null; _tags = null; _tagFit = null; _tanks = []; _bullets = [];
     if (_overlay) { _overlay.remove(); _overlay = null; }
 }
