@@ -19,6 +19,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 const GAME_TIME = 22;     // s
@@ -300,28 +301,27 @@ function _draw(R) {
     _ctx.textBaseline = 'alphabetic';
 }
 
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
 
 function _drawHalf(pid, w, hh, R) {
-    const accent = SLOT_ACCENT[pid] || '#ffffff';
+    const hue = accent(pid);
     const onTarget = _fx[pid] !== null && Math.hypot(_fx[pid] - _tx[pid], _fy[pid] - _ty[pid]) <= R;
 
     // Target
     _ctx.beginPath(); _ctx.arc(_tx[pid], _ty[pid], R, 0, Math.PI * 2);
     _ctx.fillStyle = onTarget ? 'rgba(74,222,128,0.30)' : 'rgba(255,255,255,0.06)';
     _ctx.fill();
-    _ctx.lineWidth = 4; _ctx.strokeStyle = onTarget ? '#4ade80' : accent;
+    _ctx.lineWidth = 4; _ctx.strokeStyle = onTarget ? '#4ade80' : hue;
     _ctx.shadowColor = _ctx.strokeStyle; _ctx.shadowBlur = onTarget ? 18 : 8; _ctx.stroke(); _ctx.shadowBlur = 0;
     _ctx.beginPath(); _ctx.arc(_tx[pid], _ty[pid], 4, 0, Math.PI * 2); _ctx.fillStyle = _ctx.strokeStyle; _ctx.fill();
 
     // Finger marker
     if (_fx[pid] !== null) {
         _ctx.beginPath(); _ctx.arc(_fx[pid], _fy[pid], R * 0.45, 0, Math.PI * 2);
-        _ctx.strokeStyle = accent; _ctx.lineWidth = 2.5; _ctx.stroke();
+        _ctx.strokeStyle = hue; _ctx.lineWidth = 2.5; _ctx.stroke();
     }
 
     // Tag + score
-    _ctx.fillStyle = accent;
+    _ctx.fillStyle = hue;
     _ctx.font = '700 18px Nunito, sans-serif'; _ctx.textAlign = 'center'; _ctx.textBaseline = 'alphabetic';
     _ctx.fillText(Solo.isSolo() ? 'YOU' : _nameOf(pid), w / 2, hh * 0.10);
     _ctx.fillStyle = 'rgba(255,255,255,0.9)';

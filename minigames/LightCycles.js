@@ -32,8 +32,8 @@
 import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore, extendWatchdog } from './MinigameManager.js';
-import { zonesFor, CHROME } from '../config/MinigameLayout.js';
-import { place, maxSeats, bigRoom, padScale, hidePill } from '../engine/StageKit.js';
+import { zonesFor, isScreen } from '../config/MinigameLayout.js';
+import { accent, seat, place, maxSeats, bigRoom, padScale, hidePill, inkOn, edgeH } from '../engine/StageKit.js';
 import { createMatch, createTally } from './Match.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
@@ -89,14 +89,9 @@ const _timers   = [];
 
 // Direction indices: 0 up, 1 right, 2 down, 3 left.
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
-const TRAIL       = ['#ff4d4d', '#4d9bff', '#4ade80', '#fbbf24'];
-const HEAD        = ['#ff8080', '#80bcff', '#86efac', '#fde68a'];
 
-// What a rider is drawn in: the table's own colours up to four, past that each
-// player's room colour (their phone is in it), the head paler.
+// What a rider is drawn in: their player's own colour, the head paler.
 function _colours(i) {
-    if (!_big) return { text: SLOT_ACCENT[i], trail: TRAIL[i], head: HEAD[i] };
     const c = state.players[seatFor(i)]?.color ?? 0xffffff;
     const mix = k => '#' + [16, 8, 0].map(s => { const v = (c >> s) & 255; return Math.round(v + (255 - v) * k).toString(16).padStart(2, '0'); }).join('');
     return { text: mix(0.15), trail: mix(0), head: mix(0.45) };
@@ -305,7 +300,7 @@ function _resize() {
     _canvas.width  = Math.round(_W * _dpr);
     _canvas.height = Math.round(_H * _dpr);
     _ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
-    _band = _big ? CHROME.EDGE_RESERVE - 8 : 0;
+    _band = _big ? edgeH(_H) - 8 : 0;
     CELL = _big ? Math.max(8, Math.floor((_H - _band * 2) / BIG_ROWS)) : CELL0;
     _cols = Math.max(9, Math.floor(_W / CELL));
     _rows = Math.max(15, Math.floor((_H - _band * 2) / CELL));
@@ -638,6 +633,7 @@ function _draw() {
     }
 
     if (_big) { _drawBig(ctx, w, h); return; }
+    if (isScreen()) _drawNames(ctx, h);
 
     // Per-player HUD, each upright at its own control zone. The zone is where
     // that player is sitting, so their tally goes there rather than at a screen
@@ -650,7 +646,7 @@ function _draw() {
         else               { ctx.translate(r.x, r.y); }
         ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = '900 20px "Bebas Neue", sans-serif';
-        ctx.fillStyle = SLOT_ACCENT[pid] || '#ffffff';
+        ctx.fillStyle = accent(pid);
         const dead = _cycles[pid] && !_cycles[pid].alive;
         ctx.fillText(`${_nameOf(pid)}  ${_wins[pid]}${dead ? '  ✖' : ''}`, 10, 8);
         ctx.restore();
@@ -679,19 +675,28 @@ function _draw() {
     }
 }
 
+// A name by every rider, on a block of their own colour: behind them, so it never covers what is ahead.
+function _drawNames(ctx, h) {
+    const px = Math.max(15, Math.min(40, h * (_n > 8 ? 0.028 : 0.034)));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 ${px}px "Bebas Neue", sans-serif`;
+    _cycles.forEach((c, i) => {
+        if (!c.alive) return;
+        const name = _nameOf(i).slice(0, 9), tw = ctx.measureText(name).width + px * 0.7, th = px * 1.2, gap = CELL * 0.5 + th / 2 + 4;
+        const x = Math.max(tw / 2 + 3, Math.min(_W - tw / 2 - 3, _ox + (c.cx + 0.5) * CELL));
+        const y = _oy + (c.cy + 0.5) * CELL + (c.dir === 0 ? gap : -gap), hex = seat(i).color;
+        ctx.fillStyle = 'rgba(5,7,15,.85)'; ctx.fillRect(x - tw / 2 - 2, y - th / 2 - 2, tw + 4, th + 4);
+        ctx.fillStyle = seat(i).css; ctx.fillRect(x - tw / 2, y - th / 2, tw, th);
+        ctx.fillStyle = inkOn(hex); ctx.fillText(name, x, y + px * 0.06);
+    });
+}
+
 // A big room's words: a strip per player in two rows, top and bottom, clear of
 // the arena; a name by every rider; the round's banner once, in the middle.
 function _drawBig(ctx, w, h) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '800 13px "Nunito", system-ui, sans-serif';
-    _cycles.forEach((c, i) => {
-        if (!c.alive) return;
-        const x = _ox + (c.cx + 0.5) * CELL, y = _oy + c.cy * CELL - 10 + (c.dir === 0 ? CELL + 20 : 0);
-        const name = _nameOf(i).slice(0, 9), tw = ctx.measureText(name).width + 8;
-        ctx.fillStyle = 'rgba(5,7,15,.7)'; ctx.fillRect(x - tw / 2, y - 8, tw, 16);
-        ctx.fillStyle = _tint[i].text; ctx.fillText(name, x, y + 0.5);
-    });
-    ctx.font = '900 17px "Bebas Neue", sans-serif';
+    _drawNames(ctx, h);
+    ctx.font = `900 ${Math.round(_band * 0.46)}px "Bebas Neue", sans-serif`;
     for (let i = 0; i < _n; i++) {
         const p = place(i), sw = w / p.of, x = p.i * sw + 4, y = p.near ? h - _band + 4 : 4, bh = _band - 8;
         const out = _cycles[i] && !_cycles[i].alive;

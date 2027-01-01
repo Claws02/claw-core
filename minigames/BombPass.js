@@ -20,7 +20,7 @@ import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManag
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, faceoffHud, touch, effects, nameTags, overheadCam } from '../engine/StageKit.js';
 
 // ── Rules (the 2D game's, in world units: one px of the old half = 1/84.5 u) ─
 const W = 6, D = 10;
@@ -39,6 +39,7 @@ let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in =
 let _figs = [], _bomb = null, _mesh = null, _halves = [];
 let _wins = [0, 0], _round = 0, _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
 let _lock = [0, 0], _botNext = null, _shake = 0, _frozen = false, _loser = -1;
+let _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -53,6 +54,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0x3a2418 });
     _hud = faceoffHud(_stage);
+    _tags = nameTags(_stage);
     _in = touch(_stage, { split: 'y', onDown: slot => _swing(slot) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
@@ -78,7 +80,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _mesh = null; _halves = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _mesh = null; _halves = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w) { if (_done) return; reportScore(_wins.slice(), { unit: 'rounds', one: 'round' }); _destroy(); _onWin?.(w); }
 
@@ -228,6 +230,8 @@ function _frame(dt) {
         cam.position.set(c.pos[0] + (Math.random() - 0.5) * j, c.pos[1] + (Math.random() - 0.5) * j, c.pos[2] + (Math.random() - 0.5) * j);
         cam.lookAt(...c.look);
     }
+    _figs.forEach(f => { if (f.rig) _tags.at(f.slot, f.rig.root.position.x, 1.5, f.rig.root.position.z); });
+    _tags.draw(_t);
     _renderHud();
 }
 

@@ -34,7 +34,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, uprightHud, effects } from '../engine/StageKit.js';
+import { seat, nameChip, uprightHud, effects } from '../engine/StageKit.js';
 import { CAST } from './BrainrotCast.js';
 
 // ── Tuning (seconds and world units) ─────────────────────────────────────────
@@ -500,8 +500,8 @@ function _renderHud() {
     if (!_hud) return;
     const left = Math.max(0, Math.ceil(_turnTime() - _turnT));
     const chips = Array.from({ length: _n }, (_, i) => {
-        const s = seat(i), on = _phase === 'play' && i === _turn;
-        return `<span style="color:${s.css};${on ? 'text-decoration:underline;text-underline-offset:4px;' : 'opacity:.7;'}">${on ? '▶ ' : ''}${s.name}</span>`;
+        const on = _phase === 'play' && i === _turn;
+        return `<span style="${on ? '' : 'opacity:.6;'}">${on ? '▶ ' : ''}${nameChip(i, 12)}</span>`;
     });
     _hud.bar(chips.join('') + `<span>🧸 ${_pieces.filter(p => !p.off).length}</span>` + (_held && _phase === 'play' ? `<span>⏱ ${left}s</span>` : ''));
     const el = document.getElementById('mg-neutral');

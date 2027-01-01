@@ -37,7 +37,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const PHRASES = [
@@ -512,13 +512,14 @@ function _renderHud() {
     const n = Math.max(0, _ph + 1);
     // Left to right as they sit, the highest slot on the left.
     if (_n > 2) {
-        _hud.bar(_seats().reverse().map(s => `<span style="color:${seat(s).css}">${_score[s]}</span>`).join('') +
+        // Everybody at three or four; who is ahead in a big room.
+        _hud.bar(_seats().sort((a, b) => _score[b] - _score[a] || a - b).slice(0, 4).map(s => `<span>${nameChip(s)} ${_score[s]}</span>`).join('') +
             `<span style="opacity:.7;font-size:14px">${Math.min(n, _plan.length)}/${_plan.length} · ${_bpm} BPM</span>`);
         return;
     }
-    _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name}</span><span>${_score[1]}</span>` +
+    _hud.bar(`${nameChip(1, 14)}<span>${_score[1]}</span>` +
         `<span style="opacity:.7;font-size:14px">PHRASE ${Math.min(n, _plan.length)}/${_plan.length} · ${_bpm} BPM</span>` +
-        `<span>${_score[0]}</span><span style="color:${seat(0).css}">${seat(0).name}</span>`);
+        `<span>${_score[0]}</span>${nameChip(0, 14)}`);
 }
 
 function _end() {

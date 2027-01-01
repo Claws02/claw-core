@@ -17,6 +17,7 @@
 // things that are new are inline.
 
 import { createCourseMap } from './CourseMap.js';
+import { chipCss } from '../engine/Ink.js';
 import { isScreen } from '../config/MinigameLayout.js';
 
 /**
@@ -114,8 +115,11 @@ export function showFinalScore(opts, done) {
         el.className = 'mg-sc-card' + (top ? ' mg-sc-win' : '');
         const nm = document.createElement('div');
         nm.className = 'mg-sc-name';
-        nm.style.color = hues[i] || '#fff';
-        nm.textContent = names[i] || `Player ${i + 1}`;   // a name can come from another phone
+        // The name on a block of the player's own colour, as it was over their figure.
+        const chip = document.createElement('span');
+        chip.style.cssText = chipCss(hues[i] || '#ffffff') + 'max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;';
+        chip.textContent = names[i] || `Player ${i + 1}`;   // a name can come from another phone
+        nm.style.padding = '2px'; nm.append(chip);
         const big = document.createElement('div');
         big.className = 'mg-sc-coins';
         big.style.cssText = 'color:#fff;font-size:calc(44px * var(--ts, 1));';
@@ -147,8 +151,8 @@ export function showFinalScore(opts, done) {
             el.style.cssText = 'display:flex;align-items:center;gap:12px;padding:6px 14px;text-align:left;';
             const cell = (cls, css, text) => { const c = document.createElement('div'); c.className = cls; c.style.cssText = css; c.textContent = text; el.appendChild(c); return c; };
             cell('mg-sc-coins', 'color:inherit;font-size:26px;margin:0;width:1.3em;text-align:center;', String(place));
-            cell('', `flex:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(0,0,0,.35);background:${hues[i] || '#fff'};`, '');
-            cell('mg-sc-name', 'flex:1 1 auto;min-width:0;margin:0;font-size:26px;color:inherit;', names[i] || `Player ${i + 1}`);
+            const nm = cell('mg-sc-name', 'flex:1 1 auto;min-width:0;margin:0;padding:2px;font-size:26px;', ''), chip = document.createElement('span');
+            chip.style.cssText = chipCss(hues[i] || '#ffffff'); chip.textContent = names[i] || `Player ${i + 1}`; nm.append(chip);
             const v = rep.values[i];
             cell('mg-sc-coins', 'flex:none;color:inherit;font-size:28px;margin:0;', _num(rep, v));
             if (rep.unit) cell('mg-sc-line mg-sc-dim', 'flex:none;font-size:14px;margin:0;', _units(rep, v));

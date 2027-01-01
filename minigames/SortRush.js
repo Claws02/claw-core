@@ -28,6 +28,7 @@ import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { zonesFor, isScreen } from '../config/MinigameLayout.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const WIN_ROUNDS   = 3;      // rounds needed to take the match
@@ -237,12 +238,11 @@ function _setStageLabel(text) {
     if (_stageLabelTop) _stageLabelTop.textContent = text;
 }
 
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
 
 function _paintPips() {
     for (let pid = 0; pid < _n; pid++) {
         if (!_pips[pid]) continue;
-        const color = SLOT_ACCENT[pid] || '#ffffff';
+        const color = accent(pid);
         [..._pips[pid].children].forEach((pip, i) => {
             const on = i < _wins[pid];
             pip.style.background = on ? color : 'transparent';

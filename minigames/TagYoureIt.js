@@ -33,7 +33,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 11, D = 16;
@@ -98,15 +98,17 @@ let _forceMap = null;
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _map = null, _mapKey = '', _figs = [], _it = 0, _bot = [], _ring = null, _roundMesh = null, _roofs = [];
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _tags = 0, _itTime = [0, 0];
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _tagged = 0, _itTime = [0, 0], _tags = null, _wide = false;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
     _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
-    _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _tags = 0; _itTime = new Array(_n).fill(0); _roofs = []; _roundMesh = null;
+    _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _tagged = 0; _itTime = new Array(_n).fill(0); _roofs = []; _roundMesh = null;
     _mapKey = _forceMap && MAPS[_forceMap] ? _forceMap : MAP_KEYS[(Math.random() * MAP_KEYS.length) | 0];
     _map = MAPS[_mapKey];
+    // A big room's TV shows the yard from its long side (16 across, not 11), so it fills the picture.
+    _wide = bigRoom();
     _grid = null;
     _it = _n === 2 ? (Math.random() < 0.5 ? 0 : 1) : (Math.random() * _n) | 0;
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0 }));
@@ -117,12 +119,13 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#a9d4f2;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: _mapKey === 'snowpark' ? 0xcfe6f7 : 0xa9d4f2 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y' });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
-        _stage.camera.up.set(0, 0, -1);
+        if (_wide) _stage.camera.up.set(-1, 0, 0); else _stage.camera.up.set(0, 0, -1);
         if (_mapKey === 'playground') _set = STAGE_SETS.ring(_stage, { w: W, d: D });
         else _buildSurround();
         _buildMap();
@@ -133,8 +136,8 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _dir.open({
         place: _map.place, title: 'TAG, YOU’RE IT!',
         sub: 'LEAST TIME AS IT WINS',
-        from: { pos: [7, 6, 12], look: [0, 0, 0] },
-        to: overheadCam(_stage, W, D, 7),
+        from: { pos: _wide ? [12, 6, -7] : [7, 6, 12], look: [0, 0, 0] },
+        to: _cam(),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -144,8 +147,11 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _ring = null; _roundMesh = null; _roofs = [];
+    _figs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _ring = null; _roundMesh = null; _roofs = []; _tags = null;
 }
+const _cam = () => arenaCam(_stage, W, D, 7, { turn: true });
+// A thumb's direction on the screen as one on the ground: turned with the picture.
+const _steer = s => (_wide ? { dx: s.dy, dz: -s.dx } : { dx: s.dx, dz: s.dy });
 function _finish(w, rank) { if (_done) return; reportScore(_itTime.map(t => +t.toFixed(1)), { lower: true, fmt: v => v.toFixed(1) + 's', label: 'TIME SPENT AS IT' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── Geometry ─────────────────────────────────────────────────────────────────
@@ -387,12 +393,12 @@ function _buildMap() {
 function _buildFig(slot) {
     // Each runner starts at their own end, under their zone: at two, a little off
     // the middle of each end, as it shipped; at three or four, under each corner.
-    const near = seatEdge(slot) === 'bottom';
+    // In a big room, along the yard's two long sides, each by their own strip.
+    const near = seatEdge(slot) === 'bottom', p = place(slot);
     const sp = seatSpan(slot);
-    const x = _n === 2 ? (slot === 0 ? 1.2 : -1.2) : ((sp[0] + sp[1]) / 2 - 0.5) * W * 0.8;
-    // A second row on that end (a TV past eight): a row further in.
-    const f = { slot, x, z: (near ? 1 : -1) * (D / 2 - 1.6 - seatRow(slot).depth * 3), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
-                face: near ? Math.PI : 0, moving: false, hidden: false, frozen: 0, immune: 0, vx: 0, vz: 0 };
+    const x = _wide ? (p.near ? 1 : -1) * (W / 2 - 1.1) : _n === 2 ? (slot === 0 ? 1.2 : -1.2) : ((sp[0] + sp[1]) / 2 - 0.5) * W * 0.8;
+    const f = { slot, x, z: _wide ? (0.5 - p.u) * (D - 1.5) : (near ? 1 : -1) * (D / 2 - 1.6), y: 0, on: null, sliding: false, burst: 0, bx: 0, bz: 0,
+                face: _wide ? (p.near ? -1 : 1) * Math.PI / 2 : near ? Math.PI : 0, moving: false, hidden: false, frozen: 0, immune: 0, vx: 0, vz: 0 };
     _pushOut(f, _groundBlocks());
     if (_stage.gl) {
         const c = _stage.character(slot);
@@ -509,11 +515,12 @@ function _enter(phase) {
 }
 
 function _tag(from, to) {
-    _it = to.slot; _tags++;
+    _it = to.slot; _tagged++;
     to.frozen = FREEZE; from.immune = IMMUNE;
     sfx('slam'); haptic([50]);
     if (_stage?.gl) { _fx.burst(new THREE.Vector3(to.x, to.y + 1, to.z), 0xff2d2d, 0.6, 0.22); to.anim?.flinch?.(); }
-    _hud.say('TAG!', `${seat(to.slot).name} IS IT`, 900, _t, seat(to.slot).css);
+    if (_tags.on) _tags.pop(to.slot, 'YOU’RE IT!', '#ffe14d', _t, 1.3);
+    else _hud.say('TAG!', `${seat(to.slot).name} IS IT`, 900, _t, seat(to.slot).css);
 }
 
 function _frame(dt) {
@@ -529,7 +536,7 @@ function _frame(dt) {
         _figs.forEach(f => {
             f.frozen = Math.max(0, f.frozen - dt); f.immune = Math.max(0, f.immune - dt); f.burst = Math.max(0, f.burst - dt);
             let mv = { dx: 0, dz: 0 };
-            if (f.frozen <= 0) mv = isBotSlot(f.slot) ? _botMove(f.slot, dt) : (s => ({ dx: s.dx, dz: s.dy }))(_in.seat(f.slot));
+            if (f.frozen <= 0) mv = isBotSlot(f.slot) ? _botMove(f.slot, dt) : _steer(_in.seat(f.slot));
             if (f.sliding) { _slide(f, dt, mv); f.moving = true; return; }
             const m = Math.min(1, Math.hypot(mv.dx, mv.dz));
             const sp = SPEED * (_it === f.slot ? IT_BONUS : 1) * (f.on && f.on.kind ? CLIMB : 1) * _slowAt(f);
@@ -579,6 +586,7 @@ function _frame(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, f.y + (_onCarry(f) ? 0.2 : 0), f.z);
+        _tags.at(f.slot, f.x, f.y + 1.3, f.z);
         if (_phase === 'over') return;
         f.anim.face(f.face, true);
         f.anim.play(f.frozen > 0 ? 'hit' : f.sliding ? 'duck' : f.moving ? 'run' : 'ready', { rate: 3.2 });
@@ -600,9 +608,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 7);
+        const c = _cam();
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -636,7 +645,7 @@ function _end() {
     _dir.close({
         winner: w, figs: _figs.filter(f => f.rig).map(f => ({ slot: f.slot, rig: f.rig, anim: f.anim })),
         sub: w < 0 ? `${best.length === _n && _n === 2 ? 'BOTH' : 'TIED,'} IT FOR ${least.toFixed(1)}s` : `IT FOR ${_itTime[w].toFixed(1)}s TO ${next.toFixed(1)}s`,
-        closeUp: (f, p) => ({ pos: [p.x + 2, p.y + 8.5 * FIG_SCALE, p.z + (seatEdge(f.slot) === 'bottom' ? 1 : -1) * 8 * FIG_SCALE], look: [p.x, p.y + 0.8, p.z] }),
+        closeUp: (f, p) => _wide ? { pos: [p.x + 8 * FIG_SCALE, p.y + 8.5 * FIG_SCALE, p.z], look: [p.x, p.y + 0.8, p.z] } : ({ pos: [p.x + 2, p.y + 8.5 * FIG_SCALE, p.z + (seatEdge(f.slot) === 'bottom' ? 1 : -1) * 8 * FIG_SCALE], look: [p.x, p.y + 0.8, p.z] }),
         // Standings: less time as IT ranks higher.
         onDone: () => _finish(w, _itTime.map(t => -t)),
     });
@@ -646,7 +655,7 @@ function _end() {
 
 // ── Probe hooks ──────────────────────────────────────────────────────────────
 export function _debugState() {
-    return { phase: _phase, n: _n, clock: +_clock.toFixed(2), it: _it, tags: _tags, map: _mapKey, itTime: _itTime.map(t => +t.toFixed(2)),
+    return { phase: _phase, n: _n, clock: +_clock.toFixed(2), it: _it, tags: _tagged, wide: _wide, map: _mapKey, itTime: _itTime.map(t => +t.toFixed(2)),
              figs: _figs.map(f => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), y: +f.y.toFixed(2), on: f.on ? (f.on.id || f.on.kind) : null,
                                      sliding: f.sliding, frozen: +f.frozen.toFixed(2), hidden: f.hidden })),
              decks: _map.decks.map(d => ({ id: d.id, x: d.x, z: d.z, h: d.h })),

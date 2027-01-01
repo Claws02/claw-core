@@ -23,6 +23,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 const GAME_TIME = 30;     // s
@@ -317,10 +318,9 @@ function _draw() {
     _ctx.textBaseline = 'alphabetic';
 }
 
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
 
 function _drawHalf(pid, w, hh) {
-    const accent = SLOT_ACCENT[pid] || '#ffffff';
+    const hue = accent(pid);
     const n = _gridN[pid];
     const rects = _cellRects(w, hh, n);
     const locked = _elapsed < _lockUntil[pid];
@@ -340,7 +340,7 @@ function _drawHalf(pid, w, hh) {
         _ctx.globalAlpha = 1;
     }
 
-    _ctx.fillStyle = accent;
+    _ctx.fillStyle = hue;
     _ctx.font = '700 18px Nunito, sans-serif'; _ctx.textAlign = 'center'; _ctx.textBaseline = 'alphabetic';
     _ctx.fillText(Solo.isSolo() ? 'YOU' : _nameOf(pid), w / 2, hh * 0.12);
     _ctx.fillStyle = 'rgba(255,255,255,0.9)';

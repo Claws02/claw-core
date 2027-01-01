@@ -14,6 +14,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 const ROUNDS        = 5;
@@ -272,10 +273,9 @@ function _zoneAt(x, y) {
 }
 
 // Draws a player's identical bar into a (w × h) box with origin at top-left.
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
 
 function _drawHalf(pid, w, h) {
-    const color  = SLOT_ACCENT[pid] || '#ffffff';
+    const color  = accent(pid);
     const margin = w * 0.10;
     const barW   = w - margin * 2;
     const barY   = h * 0.55;

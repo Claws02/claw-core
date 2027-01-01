@@ -27,7 +27,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, maxSeats, sideHud, nameTags, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const START_X = -18, FINISH_X = 18;
@@ -54,7 +54,7 @@ const FIG_SCALE = 0.85;
 // ── Module state ─────────────────────────────────────────────────────────────
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _dir = null, _hud = null, _in = null, _fx = null;
-let _n = 2, _look = null, _r = [], _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -1, _endAt = 0, _count = 0, _frozen = false;
+let _n = 2, _look = null, _r = [], _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -1, _endAt = 0, _count = 0, _frozen = false, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -69,6 +69,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'side', fov: 34, background: 0xaee0ff });
     _hud = sideHud(_stage, { padWidth: 240 });
+    _tags = nameTags(_stage, { back: 0 });
     _in = touch(_stage, { split: 'x', floating: false, onDown: slot => _tap(slot) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
@@ -91,7 +92,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _r = []; _dir = null; _hud = null; _in = null; _fx = null;
+    _r = []; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_r.map(r => r.finished ? +r.finished.toFixed(1) : Math.round((r.x - START_X) / (FINISH_X - START_X) * 100) + '% of the way'), { lower: true, fmt: v => v.toFixed(1) + 's', label: 'FINISH TIME' }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -348,6 +349,7 @@ function _frame(dt) {
         if (!_look) _look = new THREE.Vector3(...c.look);
         _look.lerp(new THREE.Vector3(...c.look), Math.min(1, dt * 1.6));
         cam.lookAt(_look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -371,6 +373,7 @@ function _draw(r, dt) {
     }
     r.drawX = x;
     r.g.position.set(x, y, _laneZ(r.slot));
+    _tags.at(r.slot, x, 1.95, _laneZ(r.slot));
     r.g.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
     const tilt = r.plant > 0 ? -Math.min(1.35, (PLANT_T - r.plant) * 8) : r.wobble ? Math.sin(_t * 30) * 0.18 : 0;
     r.g.rotation.z = tilt;
@@ -395,11 +398,11 @@ function _renderHud() {
     if (!_hud) return;
     const m = r => Math.max(0, Math.round(((r.x - START_X) / (FINISH_X - START_X)) * 100));
     const chain = r => (r.streak >= 2 ? ` 🔥${r.streak}` : '');
-    // Left to right as they sit, the highest slot on the left.
-    if (_n > 2) _hud.bar(_seats().reverse().map(s => `<span style="color:${seat(s).css}">${m(_r[s])}%${chain(_r[s])}</span>`).join(''));
-    else _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name} ${m(_r[1])}%${chain(_r[1])}</span>` +
+    // Who is ahead: everybody at three or four, the first four in a big room (the rest have their names on them).
+    if (_n > 2) _hud.bar(_seats().sort((a, b) => _r[b].x - _r[a].x || a - b).slice(0, 4).map(s => `<span>${nameChip(s)} ${m(_r[s])}%${chain(_r[s])}</span>`).join(''));
+    else _hud.bar(`<span>${nameChip(1, 14)} ${m(_r[1])}%${chain(_r[1])}</span>` +
         `<span>🥔 SACK RACE</span>` +
-        `<span style="color:${seat(0).css}">${chain(_r[0])} ${m(_r[0])}% ${seat(0).name}</span>`);
+        `<span>${chain(_r[0])} ${m(_r[0])}% ${nameChip(0, 14)}</span>`);
     _r.forEach(r => {
         if (seat(r.slot).bot) return;
         _hud.hint(r.slot, r.plant > 0 ? 'FACEPLANT!' : r.wobble ? 'WOBBLE — WAIT FOR THE LANDING' : r.bump > 0 ? 'CHAIN 2 HOPS TO CLEAR A BALE'

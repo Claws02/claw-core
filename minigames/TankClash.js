@@ -14,6 +14,7 @@ import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, reportScore } from './MinigameManager.js';
 import { isScreen } from '../config/MinigameLayout.js';
+import { seat } from '../engine/StageKit.js';
 
 const ARENA_W      = 28;
 const ARENA_H      = 40;
@@ -204,7 +205,7 @@ function _build() {
             'position:absolute;left:50%;top:65%;transform:translate(-50%,-50%);pointer-events:none;',
         ].join('');
         const joyKnob = document.createElement('div');
-        const kColor = pid === 0 ? '#ff3b3b' : '#3b8eff';
+        const kColor = seat(pid).css;
         joyKnob.style.cssText = [
             'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);',
             `width:40px;height:40px;border-radius:50%;background:${kColor};`,
@@ -215,7 +216,7 @@ function _build() {
 
         // Fire button visual
         const fireBtn = document.createElement('div');
-        const fColor = pid === 0 ? '#ff3b3b' : '#3b8eff';
+        const fColor = seat(pid).css;
         fireBtn.style.cssText = [
             'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);',
             `width:70px;height:70px;border-radius:50%;`,
@@ -394,8 +395,8 @@ function _initThree() {
     };
     paint(new THREE.PlaneGeometry(ARENA_W, 0.35), _map.accent, 0.28, 0, 0);
     paint(new THREE.RingGeometry(2.6, 3.0, 48), _map.accent, 0.16, 0, 0);
-    paint(new THREE.RingGeometry(2.4, 2.9, 40), 0xff3b3b, 0.34, 0,  ARENA_H / 2 - 3);
-    paint(new THREE.RingGeometry(2.4, 2.9, 40), 0x3b8eff, 0.34, 0, -ARENA_H / 2 + 3);
+    paint(new THREE.RingGeometry(2.4, 2.9, 40), seat(0).color, 0.34, 0,  ARENA_H / 2 - 3);
+    paint(new THREE.RingGeometry(2.4, 2.9, 40), seat(1).color, 0.34, 0, -ARENA_H / 2 + 3);
 
     // Walls
     const wallMat = new THREE.MeshStandardMaterial({ color: _map.wall, roughness: 0.7 });
@@ -429,12 +430,12 @@ function _initThree() {
     });
 
     // Tanks
-    _tanks[0] = _mkTank(0xff3b3b);
+    _tanks[0] = _mkTank(seat(0).color);
     _tanks[0].position.set(0, 0,  ARENA_H/2 - 3);
     _tanks[0].rotation.y = Math.PI;
     _scene.add(_tanks[0]);
 
-    _tanks[1] = _mkTank(0x3b8eff);
+    _tanks[1] = _mkTank(seat(1).color);
     _tanks[1].position.set(0, 0, -ARENA_H/2 + 3);
     _scene.add(_tanks[1]);
 
@@ -675,8 +676,8 @@ function _refreshHP() {
             const el = document.getElementById(`tc-hp-${pid}-${i}`);
             if (!el) continue;
             const alive = i < _hp[pid];
-            el.style.background   = alive ? (pid === 0 ? '#ff3b3b' : '#3b8eff') : '#334155';
-            el.style.boxShadow    = alive ? `0 0 7px ${pid === 0 ? '#ff3b3b' : '#3b8eff'}` : 'none';
+            el.style.background   = alive ? (seat(pid).css) : '#334155';
+            el.style.boxShadow    = alive ? `0 0 7px ${seat(pid).css}` : 'none';
         }
     }
 }

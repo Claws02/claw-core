@@ -19,7 +19,7 @@ import { registerMinigameCleanup, isBotSlot, reportScore } from './MinigameManag
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, sideHud, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const ROUNDS_TO_WIN = 2;
@@ -248,9 +248,9 @@ function _frame(dt) {
 
 function _renderHud() {
     if (!_hud) return;
-    _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name} ${_score[1]}</span>` +
+    _hud.bar(`<span>${nameChip(1, 14)} ${_score[1]}</span>` +
         `<span>💦 ${_gap.toFixed(1)} m · ${_exch} CATCH${_exch === 1 ? '' : 'ES'}</span>` +
-        `<span style="color:${seat(0).css}">${_score[0]} ${seat(0).name}</span>`);
+        `<span>${_score[0]} ${nameChip(0, 14)}</span>`);
     if (_round > 1) [0, 1].forEach(slot => _hud.hint(slot, ''));
     const el = document.getElementById('mg-neutral');
     if (el && _phase === 'play') el.textContent = `${seat(0).name} ${_score[0]} – ${_score[1]} ${seat(1).name}`;

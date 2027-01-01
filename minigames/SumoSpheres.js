@@ -24,7 +24,7 @@ import { registerMinigameCleanup, slotCount, isBotSlot, reportScore } from './Mi
 import { zonesFor, isScreen, MAX_SCREEN_SEATS } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, effects, nameTags, overheadCam } from '../engine/StageKit.js';
 
 // ── Physics (as before: per-60 Hz-frame units, scaled by f = dt × 60) ────────
 const ARENA_RADIUS = 15, SPHERE_RADIUS = 1.5;
@@ -41,7 +41,7 @@ let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _dir = null, _fx = null, _label = null;
 let _n = 2, _balls = [], _tiles = [], _rope = null, _shake = 0;
 let _vel = [], _input = [], _mom = [], _falling = [], _outAt = [], _knobs = [], _touches = {};
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _radius = ARENA_RADIUS, _warned = false, _botT = 0, _winner = -2;
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _radius = ARENA_RADIUS, _warned = false, _botT = 0, _winner = -2, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -61,6 +61,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 50, background: 0x171428 });
     _fx = effects(_stage);
+    _tags = nameTags(_stage, { back: 1.5 });
     _dir = createDirector(_stage);
     if (_stage.gl) {
         _stage.camera.up.set(0, 0, -1);          // screen up is −z, so a drag reads as it looks
@@ -83,7 +84,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _balls = []; _tiles = []; _rope = null; _knobs = []; _touches = {}; _label = null; _dir = null; _fx = null;
+    _balls = []; _tiles = []; _rope = null; _knobs = []; _touches = {}; _label = null; _dir = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_balls.map((_, i) => +(_falling[i] ? _outAt[i] : _clock).toFixed(1)), { fmt: v => v.toFixed(1) + 's', label: 'TIME ON THE RING' }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -169,6 +170,8 @@ function _buildZones() {
             'background:rgba(255,255,255,0.06);border:2px solid rgba(255,255,255,0.2);pointer-events:none;opacity:.35;transition:left .18s ease, top .18s ease, opacity .18s ease;';
         const knob = document.createElement('div');
         knob.style.cssText = `position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;pointer-events:none;background:${color};box-shadow:0 0 14px ${color};opacity:0.85;`;
+        // On a TV the thumb is on the player's own phone: a dozen sticks drawn here would only hide the ring.
+        if (isScreen()) base.style.display = 'none';
         base.appendChild(knob); zone.appendChild(base);
         _knobs[pid] = knob;
         const restTop = far ? '84px' : 'calc(100% - 84px)';
@@ -209,7 +212,8 @@ function _buildZones() {
         zone.addEventListener('pointerup', onUp);
         zone.addEventListener('pointercancel', onUp);
         _overlay.appendChild(zone);
-        // The player's name at their own outer edge.
+        // The player's name at their own outer edge (on a TV it is over their ball).
+        if (isScreen()) continue;
         const tag = document.createElement('div');
         tag.className = 'bfont';
         tag.style.cssText = 'position:absolute;z-index:6;pointer-events:none;white-space:nowrap;font-size:13px;letter-spacing:1.5px;' +
@@ -276,6 +280,7 @@ function _frame(dt) {
         const j = _shake * 1.2;
         cam.position.set(c.pos[0] + (Math.random() - 0.5) * j, c.pos[1], c.pos[2] + (Math.random() - 0.5) * j);
         cam.lookAt(...c.look);
+        _tags.draw(_t);
     }
     const el = document.getElementById('mg-neutral');
     if (el && _phase === 'play') {
@@ -360,6 +365,7 @@ function _draw(dt) {
     _balls.forEach((b, i) => {
         if (!b.g) return;
         b.g.position.copy(b.pos);
+        if (_falling[i]) _tags.hide(i); else _tags.at(i, b.pos.x, SPHERE_RADIUS * 2, b.pos.z);
         // Roll the band with the ball's travel.
         const v = _vel[i], sp = Math.hypot(v.x, v.z);
         if (sp > 1e-4 && !_falling[i]) {

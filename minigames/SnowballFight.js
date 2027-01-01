@@ -26,7 +26,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, seatRow, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 // The yard: 10 x 14 for up to four. On a TV with more players it widens in
@@ -55,7 +55,8 @@ let WALLS = BASE_WALLS;
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _balls = [], _flakes = null, _bot = [], _outOrder = [];
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -2, _endAt = 0;
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -2, _endAt = 0, _tags = null;
+const _cam = () => arenaCam(_stage, W, D, 3, { tilt: 0.42 });
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -76,7 +77,8 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#cfe6f7;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xcfe6f7 });
-    _hud = faceoffHud(_stage, { bg: 'rgba(20,40,70,.78)' });
+    _hud = faceoffHud(_stage, { bg: 'rgba(20,40,70,.78)', edges: true });
+    _tags = nameTags(_stage);
     _in = touch(_stage, { split: 'y', stick: 70, onRelease: (slot, r) => _release(slot, r) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
@@ -91,7 +93,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'THE TERRITORY · THE WINTER YARD', title: 'SNOWBALL FIGHT',
         sub: `${HITS} HITS AND YOU'RE OUT`,
         from: { pos: [8, 5, 10], look: [0, 0.5, 0] },
-        to: overheadCam(_stage, W, D, 3),
+        to: _cam(),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -101,7 +103,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _balls = []; _flakes = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _balls = []; _flakes = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits), { unit: 'hits taken', one: 'hit taken', lower: true }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -274,13 +276,15 @@ function _hit(f, b) {
     sfx('slam'); if (!isBotSlot(f.slot)) haptic([40, 30, 40]);
     if (_stage?.gl) _fx.confetti(new THREE.Vector3(f.x, 1.3, f.z), [0xffffff, 0xdbeafe], 14, 2);
     f.anim?.play('hit', { restart: true });
-    _hud.say('SPLAT!', `${seat(f.slot).name} · ${HITS - Math.min(HITS, f.hits)} LEFT`, 800, _t, '#7dd3fc');
+    if (_tags.on) _tags.pop(f.slot, 'SPLAT!', '#7dd3fc', _t);
+    else _hud.say('SPLAT!', `${seat(f.slot).name} · ${HITS - Math.min(HITS, f.hits)} LEFT`, 800, _t, '#7dd3fc');
     if (f.hits >= HITS && !f.out) {
         f.out = true; _outOrder.push(f.slot);
         f.anim?.play('defeat', { restart: true });
         // The last one still in wins (at two, the moment the other goes out).
         const left = _alive();
         if (_winner === -2 && left.length <= 1) { _winner = left.length ? left[0].slot : -1; _endAt = _clock + 1.3; sfx('mg_win'); }
+        else if (left.length > 1 && _tags.on) { _tags.pop(f.slot, 'OUT!', '#ff6b5e', _t, 1.4); _hud.out(f.slot); }
         else if (left.length > 1) _hud.say(`${seat(f.slot).name} IS OUT!`, `${left.length} LEFT`, 1000, _t, seat(f.slot).css);
     }
 }
@@ -384,8 +388,9 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 3), cam = _stage.camera;
+        const c = _cam(), cam = _stage.camera;
         cam.position.lerp(new THREE.Vector3(...c.pos), Math.min(1, dt * 3)); cam.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -394,6 +399,7 @@ function _draw(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
+        if (f.out) _tags.hide(f.slot); else _tags.at(f.slot, f.x, 1.3, f.z);
         if (_phase === 'over') return;
         if (!f.out) {
             // Face where you run; when still, face the nearest rival.
