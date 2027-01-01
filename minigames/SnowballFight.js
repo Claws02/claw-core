@@ -26,7 +26,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, seatSpan, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 // The yard: 10 x 14 for up to four. On a TV with more players it widens in
@@ -55,7 +55,8 @@ let WALLS = BASE_WALLS;
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _figs = [], _balls = [], _flakes = null, _bot = [], _outOrder = [];
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -2, _endAt = 0;
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _winner = -2, _endAt = 0, _tags = null;
+const _cam = () => arenaCam(_stage, W, D, 3, { tilt: 0.42 });
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -76,7 +77,8 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#cfe6f7;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xcfe6f7 });
-    _hud = faceoffHud(_stage, { bg: 'rgba(20,40,70,.78)' });
+    _hud = faceoffHud(_stage, { bg: 'rgba(20,40,70,.78)', edges: true });
+    _tags = nameTags(_stage);
     _in = touch(_stage, { split: 'y', stick: 70, onRelease: (slot, r) => _release(slot, r) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
@@ -91,7 +93,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'THE TERRITORY · THE WINTER YARD', title: 'SNOWBALL FIGHT',
         sub: `${HITS} HITS AND YOU'RE OUT`,
         from: { pos: [8, 5, 10], look: [0, 0.5, 0] },
-        to: overheadCam(_stage, W, D, 3),
+        to: _cam(),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -101,7 +103,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _balls = []; _flakes = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _figs = []; _balls = []; _flakes = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits), { unit: 'hits taken', one: 'hit taken', lower: true }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -109,17 +111,18 @@ function _finish(w, rank) { if (_done) return; reportScore(_figs.map(x => x.hits
 // four the slice of that end under its own zone. MID is kept clear of every
 // edge it shares with somebody else's ground.
 function _region(slot) {
+    if (bigRoom()) {
+        // A big room: a slice of its long side each, in the order of the score strips.
+        const { near, i, of } = place(slot), w = W / of, x = -W / 2 + i * w;
+        return { x0: x + (i ? MID : BODY), x1: x + w - (i < of - 1 ? MID : BODY), z0: near ? MID : -D / 2 + BODY, z1: near ? D / 2 - BODY : -MID,
+                 near, w, cx: x + w / 2, cz: (near ? 1 : -1) * D / 4 };
+    }
     const near = seatEdge(slot) === 'bottom';
     const [a, b] = seatSpan(slot);
-    // Its end's half of the yard, or (two rows on that end, a TV past eight) its
-    // band of it: depth 0 at the edge.
-    const { depth, rows } = seatRow(slot), band = D / 2 / rows;
-    const out = D / 2 - depth * band, inn = D / 2 - (depth + 1) * band;     // distances from the middle line
-    const edgeGap = depth === 0 ? BODY : MID;
     return {
         x0: -W / 2 + a * W + (a > 0 ? MID : BODY), x1: -W / 2 + b * W - (b < 1 ? MID : BODY),
-        z0: near ? inn + MID : -out + edgeGap, z1: near ? out - edgeGap : -inn - MID,
-        near, cx: -W / 2 + (a + b) / 2 * W, cz: (near ? 1 : -1) * (out + inn) / 2,
+        z0: near ? MID : -D / 2 + BODY, z1: near ? D / 2 - BODY : -MID,
+        near, w: (b - a) * W, cx: -W / 2 + (a + b) / 2 * W, cz: (near ? 1 : -1) * D / 4,
     };
 }
 const _inRegion = (r, x, z) => x >= r.x0 - BODY && x <= r.x1 + BODY && z >= r.z0 - BODY && z <= r.z1 + BODY;
@@ -141,9 +144,9 @@ function _buildYard() {
     const ground = add(new THREE.PlaneGeometry(70, 70), snow, 0, 0, 0); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
     // Each player's ground faintly in their colour, and trodden lines between.
     for (let slot = 0; slot < _n; slot++) {
-        const [a, b] = seatSpan(slot), rows = seatRow(slot).rows, r = _region(slot);
-        const h = add(new THREE.PlaneGeometry(W * (b - a), D / 2 / rows), new THREE.MeshBasicMaterial({ color: seat(slot).color, transparent: true, opacity: 0.16, depthWrite: false }),
-            -W / 2 + (a + b) / 2 * W, 0.01, r.cz);
+        const r = _region(slot);
+        const h = add(new THREE.PlaneGeometry(r.w, D / 2), new THREE.MeshBasicMaterial({ color: seat(slot).color, transparent: true, opacity: 0.16, depthWrite: false }),
+            r.cx, 0.01, r.cz);
         h.rotation.x = -Math.PI / 2;
     }
     const line = add(new THREE.PlaneGeometry(W, 0.12), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, 0); line.rotation.x = -Math.PI / 2;
@@ -154,17 +157,11 @@ function _buildYard() {
     });
     // Past four (a TV): a trodden line between each pair of neighbours on a side.
     if (_n > 4) for (let slot = 0; slot < _n; slot++) {
-        const [, e] = seatSpan(slot);
-        if (e > 0.999) continue;
-        const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), -W / 2 + e * W, 0.015, (seatEdge(slot) === 'bottom' ? 1 : -1) * D / 4);
+        const r = _region(slot), e = r.cx + r.w / 2;
+        if (e > W / 2 - 0.01) continue;
+        const m = add(new THREE.PlaneGeometry(0.12, D / 2), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), e, 0.015, (r.near ? 1 : -1) * D / 4);
         m.rotation.x = -Math.PI / 2;
     }
-    // Two rows on an end (past eight): a line between them.
-    if (_n > 4) [1, -1].forEach(side => {
-        const s0 = Array.from({ length: _n }, (_, s) => s).find(s => (seatEdge(s) === 'bottom') === (side > 0));
-        const rows = s0 == null ? 1 : seatRow(s0).rows;
-        for (let k = 1; k < rows; k++) { const m = add(new THREE.PlaneGeometry(W, 0.12), new THREE.MeshBasicMaterial({ color: 0x9fb6cc }), 0, 0.015, side * (D / 2 - k * D / 2 / rows)); m.rotation.x = -Math.PI / 2; }
-    });
     // Snow walls: packed blocks with a rounded cap.
     const block = new THREE.MeshStandardMaterial({ color: 0xa9c1da, roughness: 0.8 });
     WALLS.forEach(w => {
@@ -179,6 +176,8 @@ function _buildYard() {
     }
     const pine = new THREE.MeshStandardMaterial({ color: 0x2f6b4a, roughness: 0.9 }), bark = new THREE.MeshStandardMaterial({ color: 0x6b4423 });
     [[-11, -7], [-12, 1], [-11, 9], [11, -9], [12, 0], [11.5, 7], [-4, -14], [5, 14], [1, -15], [-6, 14]].forEach(([x, z], k) => {
+        // A wide yard (a big room on a TV) pushes the trees beside it outwards; the two in front would stand between it and the camera.
+        if (bigRoom()) { if (z > 12) return; if (Math.abs(x) > 8) x += Math.sign(x) * (W - 10) / 2; }
         const s = 0.9 + (k % 3) * 0.25;
         add(new THREE.CylinderGeometry(0.2, 0.25, 1, 6), bark, x, 0.5, z);
         [0, 1, 2].forEach(i => {
@@ -274,13 +273,15 @@ function _hit(f, b) {
     sfx('slam'); if (!isBotSlot(f.slot)) haptic([40, 30, 40]);
     if (_stage?.gl) _fx.confetti(new THREE.Vector3(f.x, 1.3, f.z), [0xffffff, 0xdbeafe], 14, 2);
     f.anim?.play('hit', { restart: true });
-    _hud.say('SPLAT!', `${seat(f.slot).name} · ${HITS - Math.min(HITS, f.hits)} LEFT`, 800, _t, '#7dd3fc');
+    if (_tags.on) _tags.pop(f.slot, 'SPLAT!', '#7dd3fc', _t);
+    else _hud.say('SPLAT!', `${seat(f.slot).name} · ${HITS - Math.min(HITS, f.hits)} LEFT`, 800, _t, '#7dd3fc');
     if (f.hits >= HITS && !f.out) {
         f.out = true; _outOrder.push(f.slot);
         f.anim?.play('defeat', { restart: true });
         // The last one still in wins (at two, the moment the other goes out).
         const left = _alive();
         if (_winner === -2 && left.length <= 1) { _winner = left.length ? left[0].slot : -1; _endAt = _clock + 1.3; sfx('mg_win'); }
+        else if (left.length > 1 && _tags.on) { _tags.pop(f.slot, 'OUT!', '#ff6b5e', _t, 1.4); _hud.out(f.slot); }
         else if (left.length > 1) _hud.say(`${seat(f.slot).name} IS OUT!`, `${left.length} LEFT`, 1000, _t, seat(f.slot).css);
     }
 }
@@ -384,8 +385,9 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 3), cam = _stage.camera;
+        const c = _cam(), cam = _stage.camera;
         cam.position.lerp(new THREE.Vector3(...c.pos), Math.min(1, dt * 3)); cam.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -394,6 +396,7 @@ function _draw(dt) {
     _figs.forEach(f => {
         if (!f.rig) return;
         f.rig.root.position.set(f.x, 0, f.z);
+        if (f.out) _tags.hide(f.slot); else _tags.at(f.slot, f.x, 1.3, f.z);
         if (_phase === 'over') return;
         if (!f.out) {
             // Face where you run; when still, face the nearest rival.

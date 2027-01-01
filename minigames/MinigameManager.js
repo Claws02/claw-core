@@ -17,6 +17,7 @@ import { DualRead } from '../../AppHost.js';
 import { loadUIManager } from '../../AppHost.js';
 import { setBoardPaused } from '../../AppHost.js';
 import { normalise as _normaliseScore, showFinalScore } from './FinalScore.js';
+import { chipCss } from '../engine/Ink.js';
 // Lazy-loaded minigame modules
 const MG_MODULES = {
     sumospheres: () => import('./SumoSpheres.js'),
@@ -1178,10 +1179,9 @@ export function reportedScore() { return _reported; }
 // straight on.
 function _finalThen(winnerId, arcade, next) {
     const rep = _reported; _reported = null;
-    const SLOT_HUE = ['#ff6b6b', '#6ba7ff', '#5fd68a', '#ffd45f'];
     const names = slots().map(i => (arcade ? state.players[i] : _sp(i))?.name || `Player ${i + 1}`);
-    // Past four (a TV) each player in the colour their phone is in.
-    const hues = slots().map(i => SLOT_HUE[i] && slotCount() <= 4 ? SLOT_HUE[i] : _hex((arcade ? state.players[i] : _sp(i))?.color));
+    // Each player in the colour their figure was in.
+    const hues = slots().map(i => _hex((arcade ? state.players[i] : _sp(i))?.color));
     showFinalScore({
         layer: document.getElementById('minigame-layer'),
         slots: slots(), names, hues, winnerId, rep, standings: arcade ? _arcadeStandings : null,
@@ -1321,7 +1321,7 @@ function _showScoreboard(winnerId, payouts, practice, done) {
     // One card per SLOT that played. At two that is the pair; above two, in a
     // live game, it is the whole table — there are no spectators to leave out
     // any more.
-    const SLOT_HUE = ['#ff6b6b', '#6ba7ff', '#5fd68a', '#ffd45f'];
+    const _chip = p => `<span style="${chipCss(_hex(p.color))}max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom">${p.name}</span>`;
     // Where a slot finished, by what its place paid: slots on the same money
     // finished level, which is exactly what the ladder means by a shared place.
     const _placeOf = i => {
@@ -1341,7 +1341,7 @@ function _showScoreboard(winnerId, payouts, practice, done) {
         if (arcade) {
             return `<div class="mg-sc-card ${isWin && !isTie ? 'mg-sc-win' : ''}">
                 <div class="mg-sc-rank ${rankCls}">${rank}</div>
-                <div class="mg-sc-name" style="color:${SLOT_HUE[i] || '#fff'}">${p.name}</div>
+                <div class="mg-sc-name" style="padding:2px">${_chip(p)}</div>
                 <div class="mg-sc-coins">${_arcadeWins[i]}<span class="mg-sc-unit">won</span></div>
                 <div class="mg-sc-line mg-sc-dim">rounds won in the arcade</div>
             </div>`;
@@ -1361,7 +1361,7 @@ function _showScoreboard(winnerId, payouts, practice, done) {
         if (!lines.length) lines.push(`<span class="mg-sc-line mg-sc-dim">${practice ? 'practice — nothing at stake' : 'no coins this round'}</span>`);
         return `<div class="mg-sc-card ${isWin && !isTie ? 'mg-sc-win' : ''}">
             <div class="mg-sc-rank ${rankCls}">${rank}</div>
-            <div class="mg-sc-name" style="color:${SLOT_HUE[i] || '#fff'}">${p.name}</div>
+            <div class="mg-sc-name" style="padding:2px">${_chip(p)}</div>
             <div class="mg-sc-coins">${p.coins}<span class="mg-sc-unit">🪙</span></div>
             ${lines.join('')}
             <div class="mg-sc-line mg-sc-dim">minigames won: <b>${p.mgWins}</b></div>

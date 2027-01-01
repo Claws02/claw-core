@@ -35,7 +35,7 @@ import * as Solo from './SoloArena.js';
 import * as GolfFx from './golf/Fx.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, uprightHud, effects } from '../engine/StageKit.js';
+import { seat, nameChip, uprightHud, effects } from '../engine/StageKit.js';
 import { MG_ORIENTATION_OVERRIDE } from '../config/MinigameRegistry.js';
 import * as P from './golf/Physics.js';
 import { plan, planSteps } from './golf/Bot.js';
@@ -1498,9 +1498,9 @@ function _showCard(on, final = false) {
         _list.map(x => `<td style="${cell}opacity:.8;">${x.hole.par}</td>`).join('') + `<td style="${cell}opacity:.8;">${parT}</td><td></td></tr>`;
     const order = _seats().slice().sort((a, b) => _toPar(a) - _toPar(b) || _total(a) - _total(b));
     order.forEach((s, r) => {
-        const st = seat(s), tp = _toPar(s);
+        const tp = _toPar(s);
         html += `<tr style="border-top:1px solid rgba(0,0,0,.1);"><td style="${cell}text-align:left;white-space:nowrap;">` +
-            `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:${st.css};margin-right:6px;"></span>${r === 0 && _n > 1 ? '👑 ' : ''}${st.name}</td>` +
+            `${nameChip(s, 12)}${r === 0 && _n > 1 ? ' 👑' : ''}</td>` +
             _list.map((x, i) => `<td style="${cell}">${i <= _hole ? mark(_strokes[s][i], x.hole.par) : ''}</td>`).join('') +
             `<td style="${cell}font-size:17px;">${_total(s)}</td><td style="${cell}font-size:17px;color:${tp < 0 ? '#15803d' : tp > 0 ? '#b91c1c' : '#1d2a1f'};">${_fmt(tp)}</td></tr>`;
     });

@@ -27,9 +27,14 @@
 //   wideArena(w, d)            the arena widened with the room, to fill a TV
 //   arenaCam(stage, w, d)      overheadCam, or on a big room's TV a shot from
 //                              the front that fits the wide arena between the strips
-//   nameTags(stage)            each player's name over their figure, and small
+//   nameTags(stage)            (everywhere, not only here) each player's name over
+//                              their figure on their own colour, and, here, small
 //                              pops there instead of a big message per hit
 //   faceoffHud(.., { edges })  the score strips in two rows, top and bottom
+//   edgeH(h)                   how tall each of those rows is
+//
+// Who is who: a name is always dark or light lettering on a block of its
+// player's own colour (chipCss, nameChip), so the two are read as one thing.
 //   touch(.., { tv })          a stick sized for the small zone a phone's pad
 //                              maps to when twelve share the screen
 // ============================================================
@@ -38,6 +43,9 @@ import { state } from '../../AppHost.js';
 import { isBotSlot, seatFor, slotCount } from '../minigames/MinigameManager.js';
 import { zonesFor, seatRing, innerBox, isScreen, MAX_SCREEN_SEATS, CHROME } from '../config/MinigameLayout.js';
 import * as Solo from '../minigames/SoloArena.js';
+import { inkOn, chipCss } from './Ink.js';
+
+export { inkOn, chipCss };
 
 // How many seats the round has: 2 unless the manager has seated more. At two,
 // everything below is the face-off exactly as it shipped; at three and four the
@@ -148,6 +156,21 @@ export function seat(slot) {
     };
 }
 
+const _esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** A seat's name as a block of its colour, as HTML, for a HUD's bar. */
+export const nameChip = (slot, max = 9) => { const s = seat(slot); return `<span style="${chipCss(s.css)}">${_esc(s.name.slice(0, max))}</span>`; };
+
+/** How tall a big room's row of strips is, along the top and along the bottom. */
+export const edgeH = h => Math.max(CHROME.EDGE_RESERVE, Math.round(h * 0.075));
+
+const _clamp = (lo, v, hi) => Math.max(lo, Math.min(hi, v));
+
+/** A seat's colour a little paler, for lines and words on a dark canvas game (as rgba with `a`). */
+export function accent(slot, a = 1) {
+    const c = seat(slot).color, v = [16, 8, 0].map(k => { const x = (c >> k) & 255; return Math.round(x + (255 - x) * 0.16); });
+    return a < 1 ? `rgba(${v.join(',')},${a})` : '#' + v.map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
 const TXT = 'color:#fff8ee;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 12px rgba(0,0,0,.55);letter-spacing:2px;';
 
 function _pop(el, on) {
@@ -204,7 +227,8 @@ export function faceoffHud(stage, { bg = 'rgba(12,10,20,.72)', edges = false } =
 /**
  * faceoffHud at three or four seats: a strip in each seat's own zone, at its
  * outer edge and turned with it, and the big message still drawn twice, back
- * to back, once for each end of the table. With `edges` (a big room on a TV) the
+ * to back, once for each end of the table. On a TV they stand in the picture's
+ * corners, off the play. With `edges` (a big room on a TV) the
  * strips stand in two rows along the top and bottom instead, clear of the arena,
  * each opening with its player's name.
  */
@@ -212,7 +236,7 @@ function _ringHud(stage, bg, edges = false) {
     if (edges) stage.own(hidePill());
     const root = stage.hud;
     root.classList.add('bfont');
-    const n = _seatN();
+    const n = _seatN(), named = isScreen();
     const strips = Array.from({ length: n }, (_, slot) => {
         const s = seat(slot);
         const box = document.createElement('div');
@@ -221,7 +245,11 @@ function _ringHud(stage, bg, edges = false) {
         strip.style.cssText = 'position:absolute;left:50%;bottom:6px;transform:translateX(-50%);padding:2px 9px;max-width:calc(100% - 10px);' +
             `box-sizing:border-box;border-radius:12px;background:${bg};border:2px solid ${s.css};white-space:nowrap;overflow:hidden;` +
             'text-overflow:ellipsis;text-align:center;' + TXT;
-        const line = document.createElement('div'); line.style.cssText = 'font-size:13px;overflow:hidden;text-overflow:ellipsis;';
+        const line = document.createElement('div'); line.style.cssText = 'font-size:13px;overflow:hidden;text-overflow:ellipsis;padding:2px;';
+        // On a TV the strip opens with its player's name; on a phone it is in front of them, and the room is the score's.
+        const text = document.createElement('span');
+        if (named) { const chip = document.createElement('span'); chip.style.cssText = chipCss(s.css) + 'margin-right:.45em;'; chip.textContent = s.name.slice(0, 9); line.append(chip); }
+        line.append(text);
         const hint = document.createElement('div'); hint.style.cssText = 'font-size:10px;opacity:.9;overflow:hidden;text-overflow:ellipsis;';
         strip.append(line, hint);
         if (edges) {
@@ -230,14 +258,18 @@ function _ringHud(stage, bg, edges = false) {
         }
         box.appendChild(strip);
         root.appendChild(box);
-        return { box, line, hint, name: edges ? s.name.slice(0, 9) + ' ' : '' };
+        return { box, strip, line, hint, text };
     });
     const layout = () => {
+        if (named) {
+            const px = edges ? edgeH(stage.height) * 0.36 : _clamp(14, stage.height * 0.026, 30);
+            strips.forEach(q => { q.line.style.fontSize = px.toFixed(1) + 'px'; q.hint.style.fontSize = (px * 0.68).toFixed(1) + 'px'; });
+        }
         if (edges) {
             strips.forEach(({ box: b }, slot) => {
                 const p = place(slot), w = stage.width / p.of;
-                b.style.left = p.i * w + 'px'; b.style.width = w + 'px'; b.style.height = CHROME.EDGE_RESERVE + 'px';
-                b.style.top = (p.near ? stage.height - CHROME.EDGE_RESERVE : 0) + 'px';
+                b.style.left = p.i * w + 'px'; b.style.width = w + 'px'; b.style.height = edgeH(stage.height) + 'px';
+                b.style.top = (p.near ? stage.height - edgeH(stage.height) : 0) + 'px';
             });
             return;
         }
@@ -246,6 +278,12 @@ function _ringHud(stage, bg, edges = false) {
             const r = z.rect;
             b.style.left = r.x + 'px'; b.style.top = r.y + 'px'; b.style.width = r.w + 'px'; b.style.height = r.h + 'px';
             b.style.transform = z.rot === 180 ? 'rotate(180deg)' : '';
+            if (!named) return;
+            // On a TV the arena stands in the middle, with room either side: each strip goes in its player's corner of the picture,
+            // not across the play (the far player's used to sit right over the middle, and over whoever stood there).
+            const q = strips[slot].strip.style, left = r.x + r.w / 2 <= stage.width / 2 + 1, far = r.y + r.h / 2 < stage.height / 2;
+            q.transform = 'none'; q.left = left ? '10px' : 'auto'; q.right = left ? 'auto' : '10px';
+            q.top = far ? '8px' : 'auto'; q.bottom = far ? 'auto' : '8px'; q.maxWidth = Math.round(stage.width * 0.34) + 'px';
         });
     };
     stage.onResize(layout);
@@ -266,7 +304,9 @@ function _ringHud(stage, bg, edges = false) {
     });
     let clearAt = 0;
     return {
-        line(slot, text) { if (strips[slot]) strips[slot].line.textContent = strips[slot].name + text; },
+        /** The strips open with their player's name: a game needn't write it in the line. */
+        named,
+        line(slot, text) { const q = strips[slot]; if (q && q.was !== text) { q.was = text; q.text.textContent = text; } },
         /** Grey a strip whose player is out of the round. */
         out(slot, on = true) { if (strips[slot]) strips[slot].box.style.opacity = on ? '.45' : '1'; },
         hint(slot, text) { const h = strips[slot]?.hint; if (h) { h.textContent = text; h.style.display = text ? '' : 'none'; } },
@@ -298,9 +338,11 @@ export function sideHud(stage, { padWidth = 260 } = {}) {
         const s = seat(slot);
         const pad = el(`position:absolute;bottom:10px;width:${padWidth}px;padding:3px 8px;border-radius:14px;text-align:center;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;` +
             `white-space:nowrap;background:rgba(20,12,24,.55);border:2px solid ${s.css};transition:background .12s;` + TXT);
-        const name = el('font-size:15px;', pad); name.textContent = s.name + (s.bot ? ' · BOT' : '');
+        const row = el('font-size:15px;padding:2px;overflow:hidden;text-overflow:ellipsis;', pad);
+        const name = document.createElement('span'); name.style.cssText = chipCss(s.css); name.textContent = n > 4 ? s.name.slice(0, 9) : s.name;
+        row.append(name); if (s.bot && n <= 4) row.append(' BOT');
         const hint = el('font-size:11px;opacity:.9;', pad);
-        return { pad, hint };
+        return { pad, row, hint };
     });
     const box = el('position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;' +
         'opacity:0;transition:opacity .15s;' + TXT);
@@ -309,7 +351,9 @@ export function sideHud(stage, { padWidth = 260 } = {}) {
     const layout = () => {
         const W = stage.width;
         if (n > 2) {
-            const pw = Math.min(padWidth, W / n - 10);
+            const pw = Math.min(isScreen() ? Math.max(padWidth, W * 0.2) : padWidth, W / n - 10);
+            // On a TV the names are read from the sofa: as big as the pad takes.
+            if (isScreen()) pads.forEach(p => { p.row.style.fontSize = _clamp(13, pw * 0.135, stage.height * 0.036) + 'px'; p.pad.style.padding = '3px 2px'; });
             pads.forEach((p, slot) => { p.pad.style.width = pw + 'px'; p.pad.style.left = (W * (n - 1 - slot + 0.5) / n - pw / 2) + 'px'; });
             return;
         }
@@ -453,32 +497,51 @@ export function padScale(sideon, w, h) {
 }
 
 /**
- * Names over the figures in a big room, where a colour among twelve isn't
- * enough to find yourself by. at(slot, x, y, z) each frame with the top of the
- * figure's head (the tag stands `back` behind it, so from above it sits clear of
- * the figure and not across its face); pop(slot, text) shows a word there for a moment (a hit, a
- * spill), in place of a message across everybody's screen. draw(now) once the
- * camera is set. Up to four seats every call does nothing.
+ * Who is who, on the figures themselves: each player's name over their head on
+ * a block of their own colour, with a point down at them. On every screen: as
+ * big on a TV as the room's size allows, small on a phone (and turned to face
+ * its player when two sit across the table from each other). Names that would
+ * cover each other step up out of the way.
+ *
+ * at(slot, x, y, z) each frame with the top of the figure's head (the tag stands
+ * `back` behind it, so from above it sits clear of the figure and not across its
+ * face); hide(slot) when a player is out; draw(now) once the camera is set.
+ * `on` is true in a big room, where pop(slot, text) shows a word there for a
+ * moment (a hit, a spill) in place of a message across everybody's screen.
+ * Played alone for a score there is nobody to tell apart: every call does nothing.
  */
-export function nameTags(stage, { back = 0.85 } = {}) {
-    if (!bigRoom() || !stage.gl) return { on: bigRoom(), at() {}, hide() {}, pop() {}, draw() {} };
-    const v = new THREE.Vector3();
-    const tags = Array.from({ length: _seatN() }, (_, slot) => {
+export function nameTags(stage, { back = 0.85, point = true } = {}) {
+    const on = bigRoom();
+    if (!stage.gl || Solo.isSolo()) return { on, at() {}, hide() {}, pop() {}, draw() {}, rects: () => [] };
+    const v = new THREE.Vector3(), n = _seatN(), tv = isScreen();
+    const tags = Array.from({ length: n }, (_, slot) => {
         const s = seat(slot);
         const el = document.createElement('div');
-        el.className = 'bfont';
-        el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;text-align:center;opacity:0;will-change:transform;' + TXT;
+        el.className = 'bfont'; el.dataset.tag = slot;
+        el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;text-align:center;opacity:0;will-change:transform;z-index:2;line-height:1.25;';
         const name = document.createElement('div');
-        name.style.cssText = `display:inline-block;font-size:13px;line-height:15px;letter-spacing:1px;padding:0 6px;border-radius:8px;background:rgba(12,10,20,.62);border-bottom:3px solid ${s.css};`;
+        name.style.cssText = chipCss(s.css) + 'position:relative;';
         name.textContent = s.name.slice(0, 9);
+        // The point: a dark one with the colour inside it, so it has the block's own edge.
+        if (point) [['rgba(10,8,18,.72)', '.36em', 0], [s.css, '.27em', -1]].forEach(([c, w, up]) => {
+            const p = document.createElement('i');
+            p.style.cssText = `position:absolute;left:50%;top:100%;transform:translate(-50%,${up}px);border:${w} solid transparent;border-top-color:${c};border-bottom:0;`;
+            name.append(p);
+        });
         const word = document.createElement('div');
-        word.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:17px;';
+        word.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:1.25em;' + TXT;
         el.append(name, word);
         stage.hud.appendChild(el);
-        return { el, word, x: 0, y: 0, z: 0, on: false, until: -1 };
+        // Across the table on a phone: that end's player reads it their way up. A bot's is for whoever is holding the phone.
+        const turned = !tv && !s.bot && stage.hold === 'faceoff' && seatEdge(slot) === 'top';
+        return { slot, el, word, turned, x: 0, y: 0, z: 0, on: false, until: -1, w: 0, h: 0, up: 0, by: 0, tx: 0, ty: 0, px: 0, py: 0 };
+    });
+    stage.onResize(() => {
+        const px = tv ? _clamp(15, stage.height * (n > 8 ? 0.030 : n > 4 ? 0.034 : 0.038), 46) : _clamp(11, Math.min(stage.width, stage.height) * 0.032, 18);
+        tags.forEach(t => { t.el.style.fontSize = px.toFixed(1) + 'px'; t.w = 0; });
     });
     return {
-        on: true,
+        on,
         at(slot, x, y, z) { const t = tags[slot]; if (t) { t.x = x; t.y = y; t.z = z; t.on = true; } },
         hide(slot) { if (tags[slot]) tags[slot].on = false; },
         pop(slot, text, color, now, s = 0.9) {
@@ -486,17 +549,46 @@ export function nameTags(stage, { back = 0.85 } = {}) {
             t.word.textContent = text; t.word.style.color = color || ''; t.until = now + s; _pop(t.word, false);
         },
         draw(now) {
-            stage.camera.updateMatrixWorld();
+            const cam = stage.camera;
+            cam.updateMatrixWorld();
+            const live = [];
             tags.forEach(t => {
                 const word = now < t.until;
                 if (!word && t.until >= 0) { t.until = -1; t.word.textContent = ''; }
                 t.el.style.opacity = t.on || word ? '1' : '0';
                 if (!t.on && !word) return;
-                v.set(t.x, t.y, t.z - back).project(stage.camera);
-                const px = (v.x + 1) / 2 * stage.width, py = (1 - v.y) / 2 * stage.height;
-                t.el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
+                if (!t.w) { t.w = t.el.offsetWidth || 1; t.h = (t.el.offsetHeight || 1) * 1.28; }
+                v.set(t.x, t.y, t.z).addScaledVector(cam.up, t.turned ? -back : back).project(cam);
+                t.px = (v.x + 1) / 2 * stage.width; t.py = (1 - v.y) / 2 * stage.height;
+                if (!Number.isFinite(t.px + t.py)) return;              // (a game not laid out yet: next frame)
+                // Never off the picture: a name at the edge is still a name.
+                t.px = _clamp(t.w / 2 + 3, t.px, stage.width - t.w / 2 - 3);
+                if (!t.turned) t.py = _clamp(t.h + (on ? edgeH(stage.height) + 2 : 3), t.py, stage.height - 3);
+                live.push(t);
+            });
+            // Nearest the bottom of the picture keeps its place. One it would cover goes to the closest
+            // free spot over it, or a step to the side and up where a crowd has stacked too high.
+            const top = on ? edgeH(stage.height) + 2 : 3, set = [];
+            live.filter(t => !t.turned).sort((a, b) => b.py - a.py || a.slot - b.slot).forEach(t => {
+                const free = (x, y) => !set.some(o => Math.abs(o.tx - x) < (o.w + t.w) / 2 + 3 && Math.abs(o.ty - y) < t.h + 1);
+                let best = null, cost = Infinity;
+                for (let row = 0; row < 8; row++) for (const side of [0, -1, 1, -2, 2]) {
+                    const x = t.px + side * (t.w + 4), y = t.py - row * (t.h + 1), c = row + Math.abs(side) * 2.4;
+                    if (c >= cost || (row && y - t.h < top) || (side && (x - t.w / 2 < 3 || x + t.w / 2 > stage.width - 3)) || !free(x, y)) continue;
+                    cost = c; best = [x, y];
+                }
+                [t.tx, t.ty] = best || [t.px, t.py];
+                set.push(t);
+                // Eased, so two runners passing don't make a name jump.
+                t.up += (t.py - t.ty - t.up) * 0.3; t.by += (t.tx - t.px - t.by) * 0.3;
+            });
+            live.forEach(t => {
+                t.el.style.transform = `translate(${(t.px + t.by).toFixed(1)}px,${(t.py - t.up - (t.turned ? 0 : t.h * 0.22)).toFixed(1)}px) ` +
+                    (t.turned ? `translate(-50%,${(t.h * 0.22).toFixed(1)}px) rotate(180deg)` : 'translate(-50%,-100%)');
             });
         },
+        /** For probes: where each name is, in the stage's own pixels. */
+        rects: () => tags.filter(t => t.on).map(t => ({ slot: t.slot, x: t.px + t.by - t.w / 2, y: t.py - t.up - t.h, w: t.w, h: t.h })),
     };
 }
 
@@ -571,14 +663,17 @@ export function overheadCam(stage, w, d, margin = 8, tilt = 0.3) {
  * score strips. Everybody watches from the sofa, so nobody's end is favoured.
  */
 let _camKey = '', _camAt = null;
-export function arenaCam(stage, w, d, margin = 8, { tilt = 0.5, tall = 1.8 } = {}) {
+export function arenaCam(stage, w, d, margin = 8, { tilt = 0.5, tall = 1.8, turn = false } = {}) {
     if (!bigRoom()) return overheadCam(stage, w, d, margin);
+    // An arena that is longer than it is wide, and can't be widened (Tag's yards): shot from its
+    // long side, +x nearest, with camera.up (-1, 0, 0). Screen right is then -z, screen down +x.
+    if (turn) { const c = arenaCam(stage, d, w, margin, { tilt, tall }); return { pos: [c.pos[2], c.pos[1], 0], look: [c.look[2], 0, 0] }; }
     const width = stage?.width || 1280, height = stage?.height || 720;
     const key = [w, d, tilt, tall, width, height, stage?.camera?.fov].join();
     if (key === _camKey) return _camAt;
     const t = Math.tan((stage?.camera?.fov ?? 38) * Math.PI / 360), aspect = width / height;
     const c = Math.cos(tilt), s = Math.sin(tilt);
-    const maxY = 1 - 2 * (CHROME.EDGE_RESERVE + 4) / height, maxX = 0.98;
+    const maxY = 1 - 2 * (edgeH(height) + 4) / height, maxX = 0.98;
     // The floor's near corners, and the heads along its far edge.
     const pts = [[w / 2, 0, d / 2], [w / 2, tall, -d / 2]];
     const fit = (dist, lz) => {

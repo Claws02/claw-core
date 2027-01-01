@@ -14,6 +14,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { paysOut, registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
 import * as Solo from './SoloArena.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 //
@@ -392,14 +393,11 @@ function _draw() {
     });
 }
 
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
-const SLOT_TINT   = ['rgba(255,90,90,0.05)', 'rgba(90,155,255,0.05)',
-                     'rgba(95,214,138,0.05)', 'rgba(255,212,95,0.05)'];
 
 function _drawHalf(pid, w, hh) {
-    const accent = SLOT_ACCENT[pid] || '#ffffff';
+    const hue = accent(pid);
     // Faint side tint
-    _ctx.fillStyle = SLOT_TINT[pid] || 'rgba(255,255,255,0.04)';
+    _ctx.fillStyle = accent(pid, 0.05);
     _ctx.fillRect(0, 0, w, hh);
 
     // Lane guides. The wave lands in four fixed places, and the whole game is
@@ -430,13 +428,13 @@ function _drawHalf(pid, w, hh) {
     // reads as the touch being dropped rather than as the basket travelling.
     const ax = _aim[pid] * w;
     if (Math.abs(ax - bx) > 3) {
-        _ctx.strokeStyle = accent; _ctx.globalAlpha = 0.30; _ctx.lineWidth = 2;
+        _ctx.strokeStyle = hue; _ctx.globalAlpha = 0.30; _ctx.lineWidth = 2;
         _ctx.beginPath();
         _ctx.moveTo(ax, by - 4); _ctx.lineTo(ax, by + R * 1.7);
         _ctx.stroke();
         _ctx.globalAlpha = 1;
     }
-    _ctx.fillStyle = accent;
+    _ctx.fillStyle = hue;
     _ctx.beginPath();
     _ctx.moveTo(bx - bw / 2, by);
     _ctx.lineTo(bx + bw / 2, by);
@@ -460,7 +458,7 @@ function _drawHalf(pid, w, hh) {
     }
 
     // Score
-    _ctx.fillStyle = accent;
+    _ctx.fillStyle = hue;
     _ctx.font = '900 30px "Bebas Neue", sans-serif';
     _ctx.textAlign = 'left'; _ctx.textBaseline = 'top';
     _ctx.fillText(Solo.isSolo() ? `🪙 ${_score[pid]}` : `${_nameOf(pid)}: ${_score[pid]}`, 14, 12);

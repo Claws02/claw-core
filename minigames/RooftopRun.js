@@ -31,7 +31,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore, extendWatch
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, maxSeats, bigRoom, sideHud, nameTags, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, maxSeats, bigRoom, sideHud, nameTags, touch, effects } from '../engine/StageKit.js';
 import { createMatch, createTally } from './Match.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
@@ -502,8 +502,8 @@ function _renderHud() {
     // Left to right as they sit, the highest slot on the left: races won.
     if (_big) _hud.bar(`<span>RACE ${_round} OF ${MAX_ROUNDS}</span>` + track);
     else if (_n > 2) _hud.bar(_seats().reverse().map(s => `<span style="color:${seat(s).css}">${stars(_score[s])}</span>`).join('') + track);
-    else _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name}</span><span>${stars(_score[1])}</span>` + track +
-        `<span>${stars(_score[0])}</span><span style="color:${seat(0).css}">${seat(0).name}</span>`);
+    else _hud.bar(`${nameChip(1, 14)}<span>${stars(_score[1])}</span>` + track +
+        `<span>${stars(_score[0])}</span>${nameChip(0, 14)}`);
     _figs.forEach(f => _hud.lit(f.slot, f.slide > 0 || !f.ground, f.slide > 0 ? 'rgba(52,245,160,.3)' : 'rgba(255,122,192,.3)'));
     _zones.forEach(z => { if (z) z.style.opacity = _phase === 'play' || _phase === 'ready' ? (_round > 1 ? '0.5' : '1') : '0'; });
     const el = document.getElementById('mg-neutral');

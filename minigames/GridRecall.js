@@ -12,6 +12,7 @@ import { state } from '../../AppHost.js';
 import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, slotCount, isBotSlot, seatFor, reportScore } from './MinigameManager.js';
 import { zonesFor } from '../config/MinigameLayout.js';
+import { accent } from '../engine/StageKit.js';
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 const ROUNDS     = 4;
@@ -280,12 +281,9 @@ function _draw() {
     });
 }
 
-const SLOT_ACCENT = ['#ff5a5a', '#5a9bff', '#5fd68a', '#ffd45f'];
-const SLOT_PICK   = ['rgba(255,90,90,0.30)', 'rgba(90,155,255,0.30)',
-                     'rgba(95,214,138,0.30)', 'rgba(255,212,95,0.30)'];
 
 function _drawHalf(pid, w, hh) {
-    const accent = SLOT_ACCENT[pid] || '#ffffff';
+    const hue = accent(pid);
     const rects = _cellRects(w, hh);
     const glow = 0.6 + 0.4 * Math.sin(_t * 5);
 
@@ -296,7 +294,7 @@ function _drawHalf(pid, w, hh) {
         if (_phase === 'show' && _lit.has(i)) {
             fill = `rgba(251,191,36,${glow})`; border = '#fbbf24';      // pattern flash (gold)
         } else if (_phase === 'input' && _chosen[pid].has(i)) {
-            fill = SLOT_PICK[pid] || 'rgba(255,255,255,0.30)'; border = accent;   // my pick
+            fill = accent(pid, 0.3); border = hue;   // my pick
         } else if (_phase === 'reveal') {
             const lit = _lit.has(i), chose = _chosen[pid].has(i);
             if (lit && chose)       { fill = 'rgba(74,222,128,0.45)'; border = '#4ade80'; }   // correct
@@ -310,7 +308,7 @@ function _drawHalf(pid, w, hh) {
     }
 
     // Player tag + score
-    _ctx.fillStyle = accent;
+    _ctx.fillStyle = hue;
     _ctx.font = '700 18px Nunito, sans-serif';
     _ctx.textAlign = 'center'; _ctx.textBaseline = 'alphabetic';
     _ctx.fillText(_nameOf(pid), w / 2, hh * 0.12);

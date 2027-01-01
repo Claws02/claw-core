@@ -30,10 +30,13 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const W = 10, D = 13;               // the lawn the camera frames
+// In a big room on a TV the circle is an oval, this many times as wide as it is deep: a dozen
+// chairs have room between them, and the picture is filled.
+const OVAL = 1.9;
 const WALKERS = 5;                 // players + park-goers; chairs start at walkers − 1
 const RC = 2.1;                    // chair ring radius
 const RW = 3.8;                    // walking circle radius
@@ -55,13 +58,14 @@ const NPC_COLS = [0x9ca3af, 0xd6b98c, 0x8fb3c9];
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _walkers = [], _chairs = [], _dips = [], _outOrder = [];
-let _phase = 'intro', _sub = '', _subT = 0, _t = 0, _round = 0, _musicLen = 5, _flicker = 0;
+let _phase = 'intro', _sub = '', _subT = 0, _t = 0, _round = 0, _musicLen = 5, _flicker = 0, _tags = null, _ex = 1;
+const _cam = () => (_ex > 1 ? arenaCam(_stage, (RW * 2 + 1) * _ex, RW * 2 + 1.2) : arenaCam(_stage, W, D, 7));
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
     _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode): a chair each, less one
-    _phase = 'intro'; _sub = ''; _subT = 0; _t = 0; _round = 0; _outOrder = []; _dips = []; _flicker = 0;
+    _phase = 'intro'; _sub = ''; _subT = 0; _t = 0; _round = 0; _outOrder = []; _dips = []; _flicker = 0; _ex = bigRoom() ? OVAL : 1;
     registerMinigameCleanup(_destroy);           // R3
 
     const mg = document.getElementById('minigame-layer');
@@ -69,13 +73,14 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#a9d4f2;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xa9d4f2 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y' });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage);
+    _in = touch(_stage, { split: 'y', tv: true });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
         _stage.camera.up.set(0, 0, -1);
-        _set = STAGE_SETS.ring(_stage, { w: W, d: D });
+        _set = STAGE_SETS.ring(_stage, { w: W * _ex, d: D });
     }
     // Players first (slots 0..n-1), then the park-goers. At two the circle is
     // the one that shipped: P2 half a step round from P1's opposite.
@@ -90,7 +95,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'CITY RING ROAD · THE FOUNTAIN PARK', title: 'MUSICAL CHAIRS',
         sub: 'DON’T BE LEFT STANDING',
         from: { pos: [7, 7, 11], look: [0, 0, 0] },
-        to: overheadCam(_stage, W, D, 7),
+        to: _cam(),
         onDone: () => { if (!_done) { _phase = 'play'; _nextRound(); } },
     });
     _stage.start(_frame);
@@ -101,13 +106,13 @@ function _destroy() {
     mgMusic('off');
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _walkers = []; _chairs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _walkers = []; _chairs = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(Array.from({ length: _n }, (_, s) => _outOrder.includes(s) ? _outOrder.indexOf(s) + 1 : _round), { unit: 'rounds lasted', one: 'round lasted' }); _destroy(); _onWin?.(w, null, rank); }
 
 // ── Walkers and chairs ───────────────────────────────────────────────────────
 function _buildWalker(i, slot, theta) {
-    const w = { i, slot, human: slot >= 0, theta, x: Math.cos(theta) * RW, z: Math.sin(theta) * RW,
+    const w = { i, slot, human: slot >= 0, theta, x: Math.cos(theta) * RW * _ex, z: Math.sin(theta) * RW,
                 face: 0, seated: -1, out: false, frozen: 0, react: 0, tx: 0, tz: 0, moving: false };
     if (!_stage.gl) return w;
     const c = slot >= 0 ? _stage.character(slot) : _stage.figure(NPC_TYPES[(i * 2) % NPC_TYPES.length], NPC_COLS[(i - _n) % NPC_COLS.length]);
@@ -137,10 +142,12 @@ function _buildChair(angle) {
 function _placeChair(ch) {
     if (!ch.mesh) return;
     // Seat facing outward: the back to the middle of the ring.
-    ch.mesh.position.set(Math.cos(ch.a) * RC, 0, Math.sin(ch.a) * RC);
-    ch.mesh.rotation.y = Math.atan2(Math.cos(ch.a), Math.sin(ch.a));
+    ch.mesh.position.set(Math.cos(ch.a) * RC * _ex, 0, Math.sin(ch.a) * RC);
+    ch.mesh.rotation.y = _outward(ch.a);
 }
-const _spot = ch => ({ x: Math.cos(ch.a) * (RC + 0.15), z: Math.sin(ch.a) * (RC + 0.15) });
+/** The way out of the ring at angle a (straight out of the oval, in a big room). */
+const _outward = a => Math.atan2(Math.cos(a) / _ex, Math.sin(a));
+const _spot = ch => { const o = _outward(ch.a); return { x: Math.cos(ch.a) * RC * _ex + Math.sin(o) * 0.15, z: Math.sin(ch.a) * RC + Math.cos(o) * 0.15 }; };
 // A taken chair wears its sitter's colour, so who is seated reads from above.
 const _paintChair = (ch, w) => { if (ch.wood) ch.wood.color.setHex(w ? (w.human ? seat(w.slot).color : 0x9ca3af) : 0xf5f0e6); };
 
@@ -205,7 +212,7 @@ function _eliminate(w) {
     }
     // A chair goes: the one furthest from anyone, then the rest spread out.
     let far = 0, best = -1;
-    _chairs.forEach((c, k) => { const d = Math.min(..._walkers.filter(q => !q.out).map(q => Math.hypot(q.x - Math.cos(c.a) * RC, q.z - Math.sin(c.a) * RC))); if (d > best) { best = d; far = k; } });
+    _chairs.forEach((c, k) => { const d = Math.min(..._walkers.filter(q => !q.out).map(q => Math.hypot(q.x - Math.cos(c.a) * RC * _ex, q.z - Math.sin(c.a) * RC))); if (d > best) { best = d; far = k; } });
     const gone = _chairs.splice(far, 1)[0];
     if (gone?.mesh) { _stage.scene.remove(gone.mesh); gone.mesh.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); _fx.puff(gone.mesh.position.clone(), 0xffffff, 6, 0.4, 0.8); }
     const n = _chairs.length;
@@ -231,10 +238,10 @@ function _frame(dt) {
                 } else if (w.human && _flicker > 0 && Math.random() < (1 - _botSkill) * 0.02) { _falseStart(w); return; }
                 w.theta += OMEGA * dt;
                 // Ease back onto the circle after sitting.
-                const tx = Math.cos(w.theta) * RW, tz = Math.sin(w.theta) * RW;
+                const tx = Math.cos(w.theta) * RW * _ex, tz = Math.sin(w.theta) * RW;
                 const k = Math.min(1, dt * 4);
                 w.x += (tx - w.x) * k; w.z += (tz - w.z) * k;
-                w.face = Math.atan2(-Math.sin(w.theta), Math.cos(w.theta));   // heading along the circle
+                w.face = Math.atan2(-Math.sin(w.theta) * _ex, Math.cos(w.theta));   // heading along the circle
                 w.moving = true;
             });
             if (_subT >= _musicLen) _stop();
@@ -271,11 +278,12 @@ function _frame(dt) {
         if (w.out) {
             // Leave the ring, outward, and fade from the scene.
             const r = Math.hypot(w.x, w.z) || 1;
-            if (r < 9) { w.x += w.x / r * dt * 1.8; w.z += w.z / r * dt * 1.8; }
+            if (r < 9 * _ex) { w.x += w.x / r * dt * 1.8; w.z += w.z / r * dt * 1.8; }
             else w.rig.root.visible = false;
         }
         w.rig.root.position.set(w.x, w.seated >= 0 ? 0.18 : 0, w.z);
         w.anim.face(w.face, true);
+        if (w.human) { if (w.out) _tags.hide(w.slot); else _tags.at(w.slot, w.x, 1.35, w.z); }
         if (w.out) w.anim.play('walk', { rate: 2 });
         else if (w.seated >= 0) w.anim.play('duck');
         else if (w.frozen > 0) { /* fall plays out */ }
@@ -286,9 +294,10 @@ function _frame(dt) {
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 7);
+        const c = _cam();
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }
@@ -317,7 +326,7 @@ function _scrambleMove(w, dt) {
     if (w.moving) {
         const k = Math.min(1, m);
         w.x += mv.dx / m * k * speed * dt; w.z += mv.dz / m * k * speed * dt;
-        const lim = 4.8; const r = Math.hypot(w.x, w.z); if (r > lim) { w.x *= lim / r; w.z *= lim / r; }
+        const lim = 4.8; const r = Math.hypot(w.x / _ex, w.z); if (r > lim) { w.x *= lim / r; w.z *= lim / r; }
         w.face = Math.atan2(mv.dx, mv.dz);
     }
     // Reach a free chair: sit.
@@ -328,7 +337,7 @@ function _scrambleMove(w, dt) {
         if (Math.hypot(s.x - w.x, s.z - w.z) < SIT_R) {
             c.by = w.i; w.seated = k; w.x = s.x; w.z = s.z; w.moving = false;
             _paintChair(c, w);
-            w.face = Math.atan2(Math.cos(c.a), Math.sin(c.a));
+            w.face = _outward(c.a);
             if (w.human) { sfx('land_good'); haptic([15]); }
             break;
         }
@@ -342,7 +351,8 @@ function _renderHud() {
         const me = _walkers[slot];
         const st = me?.out ? 'OUT' : me?.seated >= 0 ? 'SEATED' : me?.frozen > 0 ? 'FROZEN!' : '';
         // A corner zone is half as wide: the name and state, not the count.
-        _hud.line(slot, _n > 2 ? `${seat(slot).name}${st ? ' · ' + st : ''}`
+        if (_tags.on) _hud.out(slot, !!me?.out);
+        _hud.line(slot, _n > 2 ? (_hud.named ? st || '🪑' : `${seat(slot).name}${st ? ' · ' + st : ''}`)
                                : `🪑 ${_chairs.length} CHAIR${_chairs.length === 1 ? '' : 'S'} · ${left} WALKING${st ? ' · ' + st : ''}`);
         if (_round > 1) _hud.hint(slot, '');
     }

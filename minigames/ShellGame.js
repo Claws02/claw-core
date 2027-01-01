@@ -34,7 +34,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { seatRing, zonesFor, isScreen } from '../config/MinigameLayout.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, faceoffHud, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, faceoffHud, effects, nameTags, overheadCam } from '../engine/StageKit.js';
 import * as Solo from './SoloArena.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
@@ -55,6 +55,7 @@ let _n = 2, _score = [0, 0], _round = 0, _phase = 'intro', _sub = '', _subT = 0,
 let _under = 0, _swaps = [], _swapI = 0, _plan = null, _picks = [null, null], _bot = [null, null], _frozen = false;
 let _out = [], _lasted = [], _solo = false, _pickT = [], _bonus = 0;
 let _race = null, _locked = [], _winner = -1, _call = null, _waitT = 0;
+let _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
@@ -73,6 +74,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0x1d1030 });
     _hud = faceoffHud(_stage, { bg: 'rgba(40,14,50,.8)' });
+    _tags = nameTags(_stage);
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -98,7 +100,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _cups = []; _pea = null; _figs = []; _pads = []; _rings = []; _dir = null; _hud = null; _fx = null;
+    _cups = []; _pea = null; _figs = []; _pads = []; _rings = []; _dir = null; _hud = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_score.slice(0, _seats().length), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w, null, rank); }
 const _seats = () => Array.from({ length: _n }, (_, i) => i);
@@ -409,6 +411,8 @@ function _frame(dt) {
     _fx?.update(dt);
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
+    _figs.forEach(f => { if (f.rig) _tags.at(f.slot, f.rig.root.position.x, 1.3, f.rig.root.position.z); });
+    _tags.draw(_t);
     _renderHud();
 }
 

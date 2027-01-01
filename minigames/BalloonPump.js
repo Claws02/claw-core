@@ -32,7 +32,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, sideHud, touch, effects } from '../engine/StageKit.js';
 import * as Solo from './SoloArena.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
@@ -313,8 +313,8 @@ function _renderHud() {
     if (_solo) _hud.bar(`<span style="color:${seat(0).css}">${_score[0]} PTS</span>` + clock);
     else if (_n > 2) _hud.bar(Array.from({ length: _n }, (_, k) => _n - 1 - k)
         .map(s => `<span style="color:${seat(s).css}">${_score[s]}</span>`).join('') + clock);
-    else _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name} ${_score[1]}</span>` + clock +
-        `<span style="color:${seat(0).css}">${_score[0]} ${seat(0).name}</span>`);
+    else _hud.bar(`<span>${nameChip(1, 14)} ${_score[1]}</span>` + clock +
+        `<span>${_score[0]} ${nameChip(0, 14)}</span>`);
     for (let slot = 0; slot < _n; slot++) {
         const f = _figs[slot];
         _hud.lit(slot, !!f?.pumping);

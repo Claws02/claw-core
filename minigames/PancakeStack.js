@@ -25,7 +25,7 @@ import { sfx, haptic } from '../engine/AudioManager.js';
 import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './MinigameManager.js';
 import { createStage } from '../engine/Stage.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, sideHud, touch, effects } from '../engine/StageKit.js';
 import * as Solo from './SoloArena.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
@@ -360,8 +360,8 @@ function _renderHud() {
     // Left to right as they sit, the highest slot on the left.
     if (_solo) _hud.bar(`<span style="color:${seat(0).css}">📏 ${_cm(h[0])}</span>` + clock);
     else if (_n > 2) _hud.bar(Array.from({ length: _n }, (_, k) => _n - 1 - k).map(s => `<span style="color:${seat(s).css}">${_cm(h[s])}</span>`).join('') + clock);
-    else _hud.bar(`<span style="color:${seat(1).css}">${seat(1).name} 📏 ${_cm(h[1])}</span>` + clock +
-        `<span style="color:${seat(0).css}">${_cm(h[0])} 📏 ${seat(0).name}</span>`);
+    else _hud.bar(`<span>${nameChip(1, 14)} 📏 ${_cm(h[1])}</span>` + clock +
+        `<span>${_cm(h[0])} 📏 ${nameChip(0, 14)}</span>`);
     if (_clock > 6) for (let slot = 0; slot < _n; slot++) _hud.hint(slot, '');
     const el = document.getElementById('mg-neutral');
     if (el && _phase === 'play') el.textContent = _n > 2 || _solo ? `TALLEST STACK · ${Math.max(0, Math.ceil(MATCH_TIME - _clock))}s`

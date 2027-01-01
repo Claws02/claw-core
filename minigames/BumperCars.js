@@ -24,11 +24,11 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, seatEdge, seatSpan, seatRow, maxSeats, faceoffHud, touch, effects, overheadCam } from '../engine/StageKit.js';
+import { seat, seatEdge, place, maxSeats, bigRoom, faceoffHud, nameTags, touch, effects, arenaCam } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
-// The rink: 9 x 14 for up to four; on a TV with more cars it grows with the
-// square root of the count, so each car keeps about the same room.
+// The rink: 9 x 14 for up to four; on a TV with more cars it is a TV's own shape
+// and grows with the count, so each car keeps about the same room.
 const W0 = 9, D0 = 14;
 let W = W0, D = D0;
 const MATCH_TIME = 45, TARGET = 3;
@@ -48,13 +48,14 @@ const FIG_SCALE = 0.72;
 let _done = false, _onWin = null, _botSkill = 0.55;
 let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
 let _n = 2, _cars = [], _score = [0, 0], _bot = [], _posts = [];
-let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0;
+let _phase = 'intro', _phaseT = 0, _t = 0, _clock = 0, _tags = null;
 
 export function start(isBot, onWin, botSkill = 0.55) {
     if (!state.mgActive) return;
     _done = false; _onWin = onWin; _botSkill = botSkill;
     _n = Math.max(2, Math.min(maxSeats(), slotCount()));   // up to 12 on a TV (screen mode)
-    { const k = _n > 4 ? Math.sqrt(_n / 4) : 1; W = W0 * k; D = D0 * k; }
+    W = W0; D = D0;
+    if (bigRoom()) { D = Math.sqrt(W0 * D0 * _n / 4 / 1.7); W = D * 1.7; }
     _phase = 'intro'; _phaseT = 0; _t = 0; _clock = 0; _score = new Array(_n).fill(0);
     _bot = Array.from({ length: _n }, () => ({ think: 0, tx: 0, tz: 0, boostWant: false }));
     registerMinigameCleanup(_destroy);           // R3
@@ -64,8 +65,9 @@ export function start(isBot, onWin, botSkill = 0.55) {
     _overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#a9d4f2;z-index:5;';
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'faceoff', fov: 38, background: 0xa9d4f2 });
-    _hud = faceoffHud(_stage);
-    _in = touch(_stage, { split: 'y', onTap: slot => _boost(slot) });
+    _hud = faceoffHud(_stage, { edges: true });
+    _tags = nameTags(_stage, { back: 0.6 });
+    _in = touch(_stage, { split: 'y', tv: true, onTap: slot => _boost(slot) });
     _fx = effects(_stage);
     _dir = createDirector(_stage);
     if (_stage.gl) {
@@ -83,7 +85,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
         place: 'CITY RING ROAD · THE FAIR IN THE PARK', title: 'BUMPER CARS',
         sub: _n > 2 ? `${_n} CARS · SHOVE THEM INTO THE RAIL` : 'SHOVE THEM INTO THE RAIL',
         from: { pos: [7, 6, 13], look: [0, 0, 0] },
-        to: overheadCam(_stage, W, D, 7),
+        to: arenaCam(_stage, W + 1.2, D + 1.2, 5.8),
         onDone: () => { if (!_done) _enter('ready'); },
     });
     _stage.start(_frame);
@@ -93,7 +95,7 @@ function _destroy() {
     _done = true;
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _cars = []; _posts = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null;
+    _cars = []; _posts = []; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null;
 }
 function _finish(w, rank) { if (_done) return; reportScore(_score.slice(), { unit: 'knockouts', one: 'knockout' }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -134,10 +136,9 @@ function _buildPost(p) {
 function _buildCar(slot) {
     // Each car starts at its own driver's end of the rink, under their zone:
     // at two, the middle of each end, as it shipped; at four, the corners.
-    const near = seatEdge(slot) === 'bottom';
-    const span = seatSpan(slot);
-    // A second row on that end (a TV past eight): a row further in.
-    const c = { slot, x: ((span[0] + span[1]) / 2 - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2 - seatRow(slot).depth * 3.2), vx: 0, vz: 0, head: near ? Math.PI : 0,
+    // In a big room, along the two long sides, each by its driver's own strip.
+    const { near, u } = place(slot);
+    const c = { slot, x: (u - 0.5) * W, z: (near ? 1 : -1) * (D / 2 - 2), vx: 0, vz: 0, head: near ? Math.PI : 0,
                 cd: 0, stun: 0, immune: 0, spin: 0, by: -1, byAt: -99 };
     if (!_stage.gl) return c;
     const col = seat(slot).color;
@@ -242,7 +243,8 @@ function _zap(c) {
         _fx.confetti(at, [0xfacc15, 0x7dd3fc, 0xffffff], 14, 3);
         c.anim.flinch?.();
     }
-    if (by >= 0) _hud.say('ZAP!', `${seat(by).name} +1`, 900, _t, seat(by).css);
+    if (_tags.on) { if (by >= 0) _tags.pop(by, '+1 ⚡', '#facc15', _t); _tags.pop(c.slot, 'ZAP!', '#7dd3fc', _t); }
+    else if (by >= 0) _hud.say('ZAP!', `${seat(by).name} +1`, 900, _t, seat(by).css);
     else _hud.say('ZAP!', `${seat(c.slot).name} DROVE IN`, 900, _t, seat(c.slot).css);
     if (by >= 0 && _score[by] >= TARGET) _end();
 }
@@ -331,15 +333,17 @@ function _draw(dt) {
         c.spark.scale.setScalar(0.8 + Math.random() * 0.6);
         const speed = Math.hypot(c.vx, c.vz);
         c.anim.play(c.stun > 0 ? 'hit' : speed > 3 ? 'aim' : 'ready');
+        _tags.at(c.slot, c.x, 1.7, c.z);
     });
     _set?.update?.(dt, _t);
     _fx?.update(dt);
     const dirOwns = !!_dir && _dir.update(dt);
     if (_done) return;
     if (!dirOwns && _stage?.gl && _phase !== 'over') {
-        const c = overheadCam(_stage, W, D, 7);
+        const c = arenaCam(_stage, W + 1.2, D + 1.2, 5.8);
         _stage.camera.position.fromArray(c.pos);
-        _stage.camera.lookAt(0, 0, 0);
+        _stage.camera.lookAt(...c.look);
+        _tags.draw(_t);
     }
     _renderHud();
 }

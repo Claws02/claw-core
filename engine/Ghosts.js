@@ -14,6 +14,7 @@
 //   g.dispose()
 // ============================================================
 import * as Solo from '../minigames/SoloArena.js';
+import { inkOn } from './Ink.js';
 
 const STALE_MS = 2500;
 const EASE = 10;                 // 1/s toward the latest report
@@ -41,13 +42,16 @@ export function createGhosts(stage, { build, y = 1.5, opacity = 0.42, label = tr
     };
 
     function _tag(name, css) {
-        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+        // Lettering that reads, on a block of the racer's own colour (as StageKit's nameTags).
+        const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
         const g = cv.getContext('2d');
-        g.font = 'bold 34px "Bebas Neue", Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.lineWidth = 8; g.strokeStyle = 'rgba(20,10,30,.85)'; g.strokeText(name, 128, 34);
-        g.fillStyle = css; g.fillText(name, 128, 34);
+        g.font = 'bold 84px "Bebas Neue", Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const w = Math.min(496, g.measureText(name).width + 44);
+        g.fillStyle = 'rgba(10,8,18,.8)'; g.fillRect(256 - w / 2 - 6, 10, w + 12, 108);
+        g.fillStyle = css; g.fillRect(256 - w / 2, 16, w, 96);
+        g.fillStyle = inkOn(css); g.fillText(name, 256, 69, w - 20);
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
-        sp.scale.set(3.2, 0.8, 1);
+        sp.scale.set(4, 1, 1);
         return sp;
     }
 
