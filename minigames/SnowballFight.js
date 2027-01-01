@@ -176,6 +176,8 @@ function _buildYard() {
     }
     const pine = new THREE.MeshStandardMaterial({ color: 0x2f6b4a, roughness: 0.9 }), bark = new THREE.MeshStandardMaterial({ color: 0x6b4423 });
     [[-11, -7], [-12, 1], [-11, 9], [11, -9], [12, 0], [11.5, 7], [-4, -14], [5, 14], [1, -15], [-6, 14]].forEach(([x, z], k) => {
+        // A wide yard (a big room on a TV) pushes the trees beside it outwards; the two in front would stand between it and the camera.
+        if (bigRoom()) { if (z > 12) return; if (Math.abs(x) > 8) x += Math.sign(x) * (W - 10) / 2; }
         const s = 0.9 + (k % 3) * 0.25;
         add(new THREE.CylinderGeometry(0.2, 0.25, 1, 6), bark, x, 0.5, z);
         [0, 1, 2].forEach(i => {

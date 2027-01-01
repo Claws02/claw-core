@@ -510,7 +510,7 @@ export function padScale(sideon, w, h) {
  * moment (a hit, a spill) in place of a message across everybody's screen.
  * Played alone for a score there is nobody to tell apart: every call does nothing.
  */
-export function nameTags(stage, { back = 0.85 } = {}) {
+export function nameTags(stage, { back = 0.85, point = true } = {}) {
     const on = bigRoom();
     if (!stage.gl || Solo.isSolo()) return { on, at() {}, hide() {}, pop() {}, draw() {}, rects: () => [] };
     const v = new THREE.Vector3(), n = _seatN(), tv = isScreen();
@@ -523,7 +523,7 @@ export function nameTags(stage, { back = 0.85 } = {}) {
         name.style.cssText = chipCss(s.css) + 'position:relative;';
         name.textContent = s.name.slice(0, 9);
         // The point: a dark one with the colour inside it, so it has the block's own edge.
-        [['rgba(10,8,18,.72)', '.36em', 0], [s.css, '.27em', -1]].forEach(([c, w, up]) => {
+        if (point) [['rgba(10,8,18,.72)', '.36em', 0], [s.css, '.27em', -1]].forEach(([c, w, up]) => {
             const p = document.createElement('i');
             p.style.cssText = `position:absolute;left:50%;top:100%;transform:translate(-50%,${up}px);border:${w} solid transparent;border-top-color:${c};border-bottom:0;`;
             name.append(p);

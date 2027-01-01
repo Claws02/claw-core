@@ -37,7 +37,7 @@ import { registerMinigameCleanup, isBotSlot, slotCount, reportScore } from './Mi
 import { createStage } from '../engine/Stage.js';
 import { STAGE_SETS } from '../engine/StageSets.js';
 import { createDirector } from '../engine/StageDirector.js';
-import { seat, nameChip, maxSeats, sideHud, touch, effects } from '../engine/StageKit.js';
+import { seat, nameChip, maxSeats, sideHud, nameTags, touch, effects } from '../engine/StageKit.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 const PHRASES = [
@@ -66,7 +66,7 @@ const JUDGE_CSS = { perfect: '#ffd12d', good: '#34f5a0', ok: '#a3e635', miss: '#
 
 // ── Module state ─────────────────────────────────────────────────────────────
 let _done = false, _onWin = null, _botSkill = 0.55;
-let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null;
+let _overlay = null, _stage = null, _set = null, _dir = null, _hud = null, _in = null, _fx = null, _tags = null;
 let _n = 2, _figs = [], _dj = null, _bot = [];
 let _plan = [], _ph = -1, _S = 0;              // phrase index and its start beat
 let _starts = [], _tempo = [], _frameT = 0;                 // every phrase's start beat; the tempo map the track plays
@@ -99,6 +99,7 @@ export function start(isBot, onWin, botSkill = 0.55) {
     mg.appendChild(_overlay);
     _stage = createStage(_overlay, { hold: 'side', fov: 34, background: 0x6a3fa0 });
     _hud = sideHud(_stage, { padWidth: 250 });
+    _tags = nameTags(_stage, { back: 0, point: false });   // at each dancer's feet: the verdicts pop over their heads
     _in = touch(_stage, { split: 'x', floating: false, stick: 40, tapPx: TAP_PX, tapMs: 260,
                           onDown: slot => { _in.seat(slot).downBeat = _beat; _in.seat(slot).swiped = false; },
                           onTap: slot => _input(slot, 'clap', _in.seat(slot).downBeat ?? _beat),
@@ -162,7 +163,7 @@ function _destroy() {
     beatTrack.stop();
     if (_stage) { _stage.dispose(); _stage = null; }
     if (_overlay) { _overlay.remove(); _overlay = null; }
-    _figs = []; _dj = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _cards = null; _pops = []; _rings = [];
+    _figs = []; _dj = null; _set = null; _dir = null; _hud = null; _in = null; _fx = null; _tags = null; _cards = null; _pops = []; _rings = [];
 }
 function _finish(w, rank) { if (_done) return; reportScore(_score.slice(), { unit: 'points', one: 'point' }); _destroy(); _onWin?.(w, null, rank); }
 
@@ -379,6 +380,8 @@ function _frame(dt) {
         _stage.camera.position.set(c.pos[0], c.pos[1], c.pos[2] - push);
         _stage.camera.lookAt(...c.look);
         _stage.camera.userData.look = c.look;
+        _figs.forEach(f => _tags.at(f.slot, _x(f.slot), _n > 4 ? -0.2 : -0.1, 1));
+        _tags.draw(_t);
     }
     _renderHud();
 }
